@@ -280,3 +280,17 @@ describe('알림 오프셋 — 영상 seek 지점', () => {
     ]);
   });
 });
+
+describe('preview — 임시 저장', () => {
+  test('열린 알림도 담지만 닫지는 않는다', () => {
+    const engine = createAlertEngine();
+    [0, 5000, 10000].forEach((ms) =>
+      engine.handleTick({ timestampMs: ms, elapsedMs: ms, focused: false, reason: 'absent' })
+    );
+
+    expect(engine.preview(20000)).toHaveLength(1);
+    expect(engine.preview(20000)[0].duration_seconds).toBe(10);
+    expect(engine.getAlerts()).toEqual([]);
+    expect(engine.finish(30000)[0].duration_seconds).toBe(20);
+  });
+});

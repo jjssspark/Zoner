@@ -22,18 +22,20 @@ export function createAlertEngine({
   let openAlert = null;
   const alerts = [];
 
+  const openAlertEndingAt = (endedAtMs) => ({
+    started_at: openAlert.startedAt,
+    ended_at: new Date(endedAtMs).toISOString(),
+    reason: openAlert.reason,
+    duration_seconds: Math.max(
+      0,
+      Math.round((endedAtMs - openAlert.startedAtMs) / 1000)
+    ),
+    offset_seconds: openAlert.offsetSeconds,
+  });
+
   const closeOpenAlert = (endedAtMs) => {
     if (!openAlert) return;
-    alerts.push({
-      started_at: openAlert.startedAt,
-      ended_at: new Date(endedAtMs).toISOString(),
-      reason: openAlert.reason,
-      duration_seconds: Math.max(
-        0,
-        Math.round((endedAtMs - openAlert.startedAtMs) / 1000)
-      ),
-      offset_seconds: openAlert.offsetSeconds,
-    });
+    alerts.push(openAlertEndingAt(endedAtMs));
     openAlert = null;
   };
 
@@ -85,6 +87,11 @@ export function createAlertEngine({
 
     getAlerts() {
       return alerts.slice();
+    },
+
+    // 임시 저장용. 열린 알림을 닫지 않고, 지금 끝났다면 어떤 목록이 될지만 본다.
+    preview(atMs) {
+      return openAlert ? [...alerts, openAlertEndingAt(atMs)] : alerts.slice();
     },
   };
 }

@@ -17,6 +17,9 @@ import {
   RECORDER_MIME_TYPE,
 } from '../../lib/sessionRecorder';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import { useAuth } from '../../components/routing/AuthContext';
+import { clearDraft, holdMeasuringLock, saveDraft } from '../../lib/sessionDraft';
+import { insertStudySession } from '../../lib/studySessions';
 import {
   SESSION_VIDEO_BUCKET,
   MAX_STORED_VIDEOS,
@@ -63,11 +66,14 @@ const formatElapsed = (seconds) => {
 
 export const StartLearning = () => {
   const navigate = useNavigate();
+  const { user: signedInUser } = useAuth();
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const trackerRef = useRef(null);
   const ticksRef = useRef([]);
   const startedAtRef = useRef(null);
+  const sessionIdRef = useRef(null);
+  const releaseLockRef = useRef(null);
   const faceLandmarkerRef = useRef(null);
   const elapsedTimerIdRef = useRef(null);
   const accumulatedMsRef = useRef(0);
@@ -211,6 +217,7 @@ export const StartLearning = () => {
       if (elapsedTimerIdRef.current) {
         window.clearInterval(elapsedTimerIdRef.current);
       }
+      releaseLockRef.current?.();
       // 저장하지 않고 화면을 떠나면 녹화분은 버린다. stop()의 Promise는
       // 받을 곳이 없으므로 기다리지 않는다. 버리는 blob이라도 트랙보다
       // 레코더를 먼저 멈춘다 — 순서가 뒤바뀌면 onerror가 발동한다.
@@ -239,6 +246,32 @@ export const StartLearning = () => {
     isMutedRef.current = muted;
   }, []);
 
+  // 멈춰 있던 시간을 뺀 학습 시간
+  const getActiveMs = () =>
+    accumulatedMsRef.current +
+    (segmentStartedAtRef.current === null ? 0 : Date.now() - segmentStartedAtRef.current);
+
+  const buildSessionRow = (userId, alerts) => {
+    const endedAt = new Date().toISOString();
+    const { focusScore, timeline, focusBreakdown } = aggregateSession(
+      ticksRef.current,
+      startedAtRef.current,
+      endedAt
+    );
+    return {
+      id: sessionIdRef.current,
+      user_id: userId,
+      started_at: startedAtRef.current,
+      ended_at: endedAt,
+      // 화면의 초가 아니라 시각 차이로 잰 값이라 탭이 뒤에 있어도 맞는다.
+      duration_seconds: Math.round(getActiveMs() / 1000),
+      focus_score: focusScore,
+      timeline,
+      focus_breakdown: focusBreakdown,
+      alerts,
+    };
+  };
+
   const beginTicking = () => {
     segmentStartedAtRef.current = Date.now();
 
@@ -258,12 +291,7 @@ export const StartLearning = () => {
       onTick: (tick) => {
         // 영상은 일시정지 구간이 빠져 있으므로, 그래프와 알림도 벽시계가 아니라
         // 순수 학습 경과 시간을 기준으로 삼아야 재생 지점이 맞는다.
-        const elapsedMs =
-          accumulatedMsRef.current +
-          (segmentStartedAtRef.current === null
-            ? 0
-            : Date.now() - segmentStartedAtRef.current);
-        const enrichedTick = { ...tick, elapsedMs };
+        const enrichedTick = { ...tick, elapsedMs: getActiveMs() };
 
         ticksRef.current.push(enrichedTick);
         setIsFocused(enrichedTick.focused);
@@ -272,6 +300,13 @@ export const StartLearning = () => {
           computeRollingFocus(ticksRef.current, enrichedTick.timestampMs)
         );
         alertEngineRef.current?.handleTick(enrichedTick);
+        // 브라우저가 갑자기 꺼져도 마지막 판정까지는 남게 한다.
+        saveDraft(
+          buildSessionRow(
+            signedInUser.id,
+            alertEngineRef.current?.preview(enrichedTick.timestampMs) ?? []
+          )
+        );
         // 배너는 자동 타이머로 닫지 않는다. 집중으로 돌아왔을 때만 내린다.
         if (enrichedTick.focused) {
           setActiveAlert(null);
@@ -299,6 +334,8 @@ export const StartLearning = () => {
 
   const handleStart = () => {
     startedAtRef.current = new Date().toISOString();
+    sessionIdRef.current = window.crypto.randomUUID();
+    releaseLockRef.current = holdMeasuringLock();
 
     alertEngineRef.current = createAlertEngine({
       onAlert: (alert) => {
@@ -499,13 +536,6 @@ export const StartLearning = () => {
 
     setStatus(STATUS.SAVING);
 
-    const endedAt = new Date().toISOString();
-    const { focusScore, timeline, focusBreakdown } = aggregateSession(
-      ticksRef.current,
-      startedAtRef.current,
-      endedAt
-    );
-
     try {
       // runStop과 같은 이유로 여기서도 서버에 다시 묻는다.
       const {
@@ -519,36 +549,22 @@ export const StartLearning = () => {
         return;
       }
 
-      // 표시용 elapsedSeconds는 마지막으로 화면을 갱신한 시점의 값이다. 저장값은
-      // 활동 구간마다 누적한 벽시계 시간(accumulatedMsRef)을 사용해
-      // 탭이 백그라운드에 있어도 정확한 학습 시간을 기록한다.
-      const { data, error } = await supabase
-        .from('study_sessions')
-        .insert({
-          user_id: user.id,
-          started_at: startedAtRef.current,
-          ended_at: endedAt,
-          duration_seconds: Math.round(accumulatedMsRef.current / 1000),
-          focus_score: focusScore,
-          timeline,
-          focus_breakdown: focusBreakdown,
-          alerts,
-        })
-        .select('id')
-        .single();
+      const row = buildSessionRow(user.id, alerts);
+      const { error } = await insertStudySession(row);
 
       if (error) {
         setSaveFailReason("network");
         setStatus(STATUS.SAVE_ERROR);
         return;
       }
+      clearDraft(user.id);
 
       if (videoBlob) {
         setIsUploading(true);
         const uploadError = await uploadSessionVideo(
           videoBlob,
           user.id,
-          data.id,
+          row.id,
           oldest
         );
         setIsUploading(false);
@@ -556,7 +572,7 @@ export const StartLearning = () => {
           // 여기서 곧바로 navigate 하면 배너가 그려지기 전에 언마운트되어
           // 사용자가 실패를 영영 모른다. 화면에 남아 알리고, 이동은 사용자가 정한다.
           setVideoSaveError(uploadError);
-          setSavedSessionId(data.id);
+          setSavedSessionId(row.id);
           confirmedVideoRef.current = null;
           setStatus(STATUS.VIDEO_SAVE_FAILED);
           return;
@@ -564,7 +580,7 @@ export const StartLearning = () => {
       }
 
       confirmedVideoRef.current = null;
-      navigate(`/read?session=${data.id}`);
+      navigate(`/read?session=${row.id}`);
     } catch (error) {
       setSaveFailReason("network");
       setStatus(STATUS.SAVE_ERROR);
@@ -673,7 +689,10 @@ export const StartLearning = () => {
             description="기록을 남기려면 종료 버튼을 눌러 저장해주세요."
             confirmLabel="기록 버리고 나가기"
             cancelLabel="계속하기"
-            onConfirm={() => navigate(pendingLeave)}
+            onConfirm={() => {
+              clearDraft(signedInUser.id);
+              navigate(pendingLeave);
+            }}
             onCancel={() => setPendingLeave(null)}
           />
         )}

@@ -20,8 +20,8 @@ async function fakeServer(page) {
     const request = route.request();
     if (request.method() === 'POST') {
       state.requests.push('기록 저장');
-      state.row = { advice: null, video_path: null, ...request.postDataJSON(), id: SESSION_ID };
-      return reply(route, { id: SESSION_ID }, 201);
+      state.row = { advice: null, video_path: null, ...request.postDataJSON() };
+      return route.fulfill({ status: 201 });
     }
     if (request.method() === 'PATCH') {
       state.row = { ...state.row, ...request.postDataJSON() };
@@ -30,7 +30,7 @@ async function fakeServer(page) {
     return reply(route, []);
   });
   await page.route('**/rest/v1/active_study_sessions*', (route) =>
-    reply(route, wantsOne(route) ? state.row : [state.row])
+    reply(route, wantsOne(route) ? state.row : [state.row].filter(Boolean))
   );
   await page.route('**/storage/v1/object/**', (route) => {
     if (route.request().url().includes('/sign/')) {
@@ -71,7 +71,8 @@ test('측정한 기록과 영상을 저장하고 리포트에서 본다', async 
 
   await page.getByRole('button', { name: '종료', exact: true }).click();
   await page.getByRole('button', { name: '영상과 함께 저장' }).click();
-  await page.waitForURL(`**/read?session=${SESSION_ID}`);
+  await page.waitForURL('**/read?session=*');
+  expect(page.url()).toContain(server.row.id);
 
   // 영상은 실패하기 쉬우므로 기록을 먼저 저장해야 한다.
   expect(server.requests).toEqual(['기록 저장', '영상 업로드']);
@@ -80,10 +81,68 @@ test('측정한 기록과 영상을 저장하고 리포트에서 본다', async 
   expect(server.row.focus_score).toBe(0);
   expect(server.row.focus_breakdown.absent).toBe(1);
   expect(server.row.timeline).toEqual([{ minute: 0, focus_ratio: 0 }]);
-  expect(server.row.video_path).toContain(SESSION_ID);
+  expect(server.row.video_path).toContain(server.row.id);
 
   await expect(page.getByText('종합 집중도')).toBeVisible();
   await expect(page.getByText(ADVICE)).toBeVisible();
+
+  // 저장을 마쳤으면 다시 묻지 않는다.
+  await page.goto('/mypage');
+  await expect(page.getByText('빠른 실행')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+const RECOVER_TITLE = '저장 안 된 기록이 있어요';
+
+async function measureOneTick(page) {
+  await page.goto('/start-learning');
+  const start = page.getByRole('button', { name: '시작', exact: true });
+  await start.waitFor({ timeout: 60_000 });
+  await start.click();
+  await expect(page.getByText('비집중 감지')).toBeVisible({ timeout: 20_000 });
+}
+
+test('측정 중에 탭이 꺼지면 다음에 들어왔을 때 묻고 저장한다', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await measureOneTick(page);
+
+  // 다른 탭에서 아직 재고 있는 기록은 묻지 않는다.
+  const next = await context.newPage();
+  const server = await fakeServer(next);
+  await next.goto('/mypage');
+  await expect(next.getByText('빠른 실행')).toBeVisible();
+  await expect(next.getByText(RECOVER_TITLE)).toHaveCount(0);
+
+  // 확인 창 없이 바로 닫는다. 브라우저가 갑자기 꺼진 것과 같다.
+  await page.close({ runBeforeUnload: false });
+  await expect(next.getByText(RECOVER_TITLE)).toBeVisible();
+  await next.keyboard.press('Escape');
+  await expect(next.getByText(RECOVER_TITLE)).toBeVisible();
+
+  await next.getByRole('button', { name: '저장하기' }).click();
+  await next.waitForURL('**/read?session=*');
+  expect(server.row.user_id).toBe(USER_ID);
+  expect(server.row.duration_seconds).toBeGreaterThanOrEqual(5);
+  expect(server.row.focus_breakdown.absent).toBe(1);
+  await expect(next.getByText('종합 집중도')).toBeVisible();
+  await expect(next.getByText(RECOVER_TITLE)).toHaveCount(0);
+});
+
+test('저장 안 된 기록을 버리면 저장하지 않고 다시 묻지 않는다', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await measureOneTick(page);
+  await page.close({ runBeforeUnload: false });
+
+  const next = await context.newPage();
+  const server = await fakeServer(next);
+  await next.goto('/mypage');
+  await next.getByRole('button', { name: '버리기' }).click();
+  await expect(next.getByText(RECOVER_TITLE)).toHaveCount(0);
+
+  await next.reload();
+  await expect(next.getByText('빠른 실행')).toBeVisible();
+  await expect(next.getByText(RECOVER_TITLE)).toHaveCount(0);
+  expect(server.row).toBeNull();
 });
 
 const savedRow = {
