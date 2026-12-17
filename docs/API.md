@@ -1,12 +1,13 @@
 # API 계약 — Edge Functions
 
-Zoner의 서버 코드는 Supabase Edge Function 2개가 전부다.
-**둘 다 존재 이유가 같다 — AI API 키를 브라우저에 두지 않기 위해서.**
+Zoner의 서버 코드는 Supabase Edge Function 3개가 전부다.
+**셋 다 브라우저에 두면 안 되는 키를 쓴다.** 앞의 둘은 AI API 키, `delete-account`는 계정을 지우는 관리자 키다.
 
 | 함수 | 하는 일 | 응답 형태 |
 |---|---|---|
 | `ai-chat` | AI 튜터 채팅. 메시지 저장 + 모델 응답 스트리밍 | SSE (`text/event-stream`) |
 | `report-insight` | 세션 리포트의 조언 문단 생성 | JSON |
+| `delete-account` | 로그인한 본인의 영상과 계정 삭제 | JSON |
 
 베이스 URL은 `{SUPABASE_URL}/functions/v1/`이다. `SUPABASE_URL`은
 `REACT_APP_SUPABASE_URL` 환경변수로 주입되고, 저장소에 값이 들어 있지 않다.
@@ -23,7 +24,7 @@ Authorization: Bearer <supabase access token>
 
 **토큰은 헤더로만 보낸다.** 쿼리 파라미터에 실으면 액세스 로그와 리퍼러에 남는다.
 
-두 함수 모두 같은 순서로 처리한다.
+AI를 쓰는 두 함수는 같은 순서로 처리한다.
 
 1. 헤더에서 JWT를 꺼낸다
 2. `supabase.auth.getUser(jwt)`로 검증하고 `user.id`를 얻는다
@@ -412,11 +413,28 @@ select consume_ai_quota(p_user_id, 'report', 20);  -- 한도 초과면 NULL
 
 ---
 
+## POST /functions/v1/delete-account
+
+요청 본문은 쓰지 않는다. 지울 대상은 `Authorization` 토큰의 주인이다.
+
+| 상태 | 언제 | 본문 |
+|---|---|---|
+| `200` | 영상과 계정을 모두 지움 | `{"ok": true}` |
+| `401` | 토큰이 없거나 틀림 | `{"error": "인증이 필요합니다."}` |
+| `405` | POST가 아님 | `{"error": "잘못된 요청입니다."}` |
+| `500` | 영상이나 계정 삭제 실패 | `{"error": "탈퇴를 처리하지 못했습니다."}` |
+
+영상을 먼저 지우고 계정을 지운다. 나머지 테이블은 계정에 `on delete cascade`로 묶여 있다.
+영상 삭제가 실패하면 계정을 남겨서 다시 시도할 수 있게 한다.
+
+---
+
 ## 로컬에서 배포하기
 
 ```bash
 supabase functions deploy ai-chat
 supabase functions deploy report-insight
+supabase functions deploy delete-account
 supabase secrets set GROQ_API_KEY=<key>
 ```
 

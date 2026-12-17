@@ -13,7 +13,7 @@ flowchart LR
     judge --> ui["React 화면"]
     ui -->|"종료할 때 1번"| db[("DB")]
     ui -->|"저장을 고르면"| st[("영상 저장소")]
-    ui --> fn["서버 함수 2개"]
+    ui --> fn["서버 함수 3개"]
     fn --> db
     fn --> groq["Groq API"]
 ```
