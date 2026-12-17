@@ -77,6 +77,8 @@ const SignUp = ({ closeSignUpModal }) => {
       setIsSubmitting(false);
       if (error.message.includes('already registered')) {
         alert('이미 가입된 이메일입니다.');
+      } else if (error.code === 'signup_disabled') {
+        alert('지금은 새로 가입할 수 없습니다.');
       } else {
         alert('일시적인 오류입니다. 잠시 후 다시 시도해주세요.');
       }

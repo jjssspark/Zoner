@@ -47,6 +47,23 @@ test.describe('로그인 상태', () => {
     await page.goto('/start-learning');
     await expect(page.getByRole('button', { name: '시작' })).toBeVisible({ timeout: 60_000 });
   });
+
+  test('측정 중에 나가려 하면 기록이 사라진다고 묻는다', async ({ page }) => {
+    await page.goto('/start-learning');
+    const start = page.getByRole('button', { name: '시작', exact: true });
+    await start.waitFor({ timeout: 60_000 });
+    await start.click();
+
+    await page.getByRole('button', { name: 'HOME' }).click();
+    await expect(page.getByText('지금 나가면 기록이 사라집니다')).toBeVisible();
+
+    await page.getByRole('button', { name: '계속하기' }).click();
+    expect(new URL(page.url()).pathname).toBe('/start-learning');
+
+    await page.getByRole('button', { name: 'HOME' }).click();
+    await page.getByRole('button', { name: '기록 버리고 나가기' }).click();
+    await page.waitForURL('**/mypage');
+  });
 });
 
 test.describe('비로그인 상태', () => {

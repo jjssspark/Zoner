@@ -47,6 +47,14 @@ const STATUS = {
   SAVE_ERROR: 'save_error',
 };
 
+// 화면을 떠나면 잃을 기록이 있는 상태.
+const UNSAVED_STATUSES = [
+  STATUS.RUNNING,
+  STATUS.PAUSED,
+  STATUS.SAVING,
+  STATUS.SAVE_ERROR,
+];
+
 const formatElapsed = (seconds) => {
   const m = String(Math.floor(seconds / 60)).padStart(2, '0');
   const s = String(seconds % 60).padStart(2, '0');
@@ -96,6 +104,30 @@ export const StartLearning = () => {
   const [saveFailReason, setSaveFailReason] = useState(null);
   // 업로드는 실패했지만 학습 기록은 저장된 상태. 사용자가 리포트로 갈 수 있게 id를 쥐고 있는다.
   const [savedSessionId, setSavedSessionId] = useState(null);
+  // 측정 중에 뒤로가기·HOME을 눌렀을 때 가려던 곳. 확인을 받기 전까지 쥐고 있는다.
+  const [pendingLeave, setPendingLeave] = useState(null);
+  const hasUnsavedRecord = UNSAVED_STATUSES.includes(status);
+
+  // 측정 기록은 종료할 때 한 번에 저장한다. 그 전에 탭을 닫으면 전부 사라지므로
+  // 브라우저의 확인 창을 띄운다.
+  useEffect(() => {
+    if (!hasUnsavedRecord) return undefined;
+
+    const warnBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [hasUnsavedRecord]);
+
+  const requestLeave = (target) => {
+    if (hasUnsavedRecord) {
+      setPendingLeave(target);
+      return;
+    }
+    navigate(target);
+  };
 
   // 카메라를 끄고 마지막 프레임이 화면에 얼어붙어 남지 않도록 미리보기도
   // 비운다. 세션 종료(언마운트 포함)에서만 호출한다 - 일시정지에서는 호출하지
@@ -211,7 +243,13 @@ export const StartLearning = () => {
     segmentStartedAtRef.current = Date.now();
 
     elapsedTimerIdRef.current = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
+      // 1씩 더하지 않고 시각으로 계산한다. 탭이 뒤로 가면 타이머가 늦게 불려서
+      // 더하는 방식은 실제보다 적게 나온다.
+      setElapsedSeconds(
+        Math.floor(
+          (accumulatedMsRef.current + Date.now() - segmentStartedAtRef.current) / 1000
+        )
+      );
     }, 1000);
 
     trackerRef.current = createFocusTracker({
@@ -481,8 +519,7 @@ export const StartLearning = () => {
         return;
       }
 
-      // 표시용 elapsedSeconds는 setInterval 틱 개수라 백그라운드 탭에서
-      // 브라우저가 타이머를 스로틀링하면 실제보다 적게 세어진다. 저장값은
+      // 표시용 elapsedSeconds는 마지막으로 화면을 갱신한 시점의 값이다. 저장값은
       // 활동 구간마다 누적한 벽시계 시간(accumulatedMsRef)을 사용해
       // 탭이 백그라운드에 있어도 정확한 학습 시간을 기록한다.
       const { data, error } = await supabase
@@ -552,14 +589,14 @@ export const StartLearning = () => {
           <button
             type="button"
             className="start-learning__back"
-            onClick={() => navigate(-1)}
+            onClick={() => requestLeave(-1)}
           >
             뒤로가기
           </button>
           <button
             type="button"
             className="start-learning__home"
-            onClick={() => navigate('/mypage')}
+            onClick={() => requestLeave('/mypage')}
           >
             HOME
           </button>
@@ -628,6 +665,17 @@ export const StartLearning = () => {
               </button>
             )}
           </div>
+        )}
+
+        {pendingLeave !== null && (
+          <ConfirmDialog
+            title="지금 나가면 기록이 사라집니다"
+            description="기록을 남기려면 종료 버튼을 눌러 저장해주세요."
+            confirmLabel="기록 버리고 나가기"
+            cancelLabel="계속하기"
+            onConfirm={() => navigate(pendingLeave)}
+            onCancel={() => setPendingLeave(null)}
+          />
         )}
 
         {pendingSave && (

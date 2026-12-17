@@ -383,6 +383,20 @@ export const Read = () => {
                       src={videoUrl}
                       controls
                       preload="metadata"
+                      onLoadedMetadata={(event) => {
+                        // 브라우저가 녹화한 webm에는 전체 길이가 없어 재생 막대가
+                        // 동작하지 않는다. 끝으로 한 번 보내면 길이를 알아낸다.
+                        const el = event.currentTarget;
+                        if (Number.isFinite(el.duration)) return;
+                        el.addEventListener(
+                          'durationchange',
+                          () => {
+                            el.currentTime = 0;
+                          },
+                          { once: true }
+                        );
+                        el.currentTime = Number.MAX_SAFE_INTEGER;
+                      }}
                       onTimeUpdate={(event) =>
                         setPlayedSeconds(event.currentTarget.currentTime)
                       }

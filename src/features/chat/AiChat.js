@@ -307,6 +307,9 @@ export const AiChat = () => {
   };
 
   const handleKeyDown = (event) => {
+    // 한글을 조합하는 중의 Enter는 글자를 확정하는 키다. 여기서 보내면 마지막
+    // 글자가 입력창에 남거나 두 번 들어간다. keyCode 229는 Safari용이다.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       handleSend();
