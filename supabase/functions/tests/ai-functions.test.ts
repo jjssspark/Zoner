@@ -46,14 +46,11 @@ globalThis.fetch = async (input: any, init?: any) => {
       : new Response(null, { status: 204 });
   }
   if (pathname === '/rest/v1/chat_messages') {
-    if (req.method === 'HEAD') {
-      return new Response(null, { headers: { 'content-range': '*/0' } });
-    }
     if (req.method === 'POST') {
       inserted.push(await req.json());
       return new Response(null, { status: 201 });
     }
-    return json(history);
+    return json(history.slice(0, Number(new URL(req.url).searchParams.get('limit'))));
   }
   throw new Error(`예상하지 못한 요청: ${req.method} ${req.url}`);
 };
@@ -126,6 +123,28 @@ test('채팅: 키와 지시문을 Groq 형식에 맞게 보낸다', async () => 
   assertEquals(body.include_reasoning, false);
   assertEquals(body.messages[0].role, 'system');
   assertEquals(body.messages[1], { role: 'user', content: '질문' });
+});
+
+test('채팅: 새 질문은 질문과 답을 한 번씩 저장한다', async () => {
+  history = [
+    { role: 'assistant', content: '이전 답' },
+    { role: 'user', content: '질문' },
+  ];
+  await (await askChat()).text();
+  assertEquals(inserted.map((m) => m.role), ['user', 'assistant']);
+});
+
+test('채팅: 답을 못 받은 질문을 다시 보내면 질문을 또 저장하지 않는다', async () => {
+  history = [{ role: 'user', content: '질문' }];
+  await (await askChat()).text();
+  assertEquals(inserted.map((m) => m.role), ['assistant']);
+  assertEquals(groqCalls[0].body.messages.filter((m: Row) => m.role === 'user').length, 1);
+});
+
+test('채팅: 답을 못 받은 뒤 다른 질문을 하면 새로 저장한다', async () => {
+  history = [{ role: 'user', content: '다른 질문' }];
+  await (await askChat()).text();
+  assertEquals(inserted.map((m) => m.role), ['user', 'assistant']);
 });
 
 test('채팅: 긴 대화는 최근 것부터 글자 수 한도까지만 보낸다', async () => {

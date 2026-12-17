@@ -131,25 +131,33 @@ Deno.serve(async (req) => {
       if (error) console.error('사용량 환불 실패:', error);
     };
 
-    // 제목 자동 생성 여부를 판단하려면 user 메시지를 넣기 "전"에 세어야 한다.
-    const { count: conversationMessageCount, error: conversationCountError } = await supabase
+    // 제목 자동 생성 여부를 판단하려면 user 메시지를 넣기 "전"에 봐야 한다.
+    const { data: lastMessages, error: lastMessageError } = await supabase
       .from('chat_messages')
-      .select('id', { count: 'exact', head: true })
-      .eq('conversation_id', conversationId);
+      .select('role, content')
+      .eq('conversation_id', conversationId)
+      .order('created_at', { ascending: false })
+      .limit(1);
 
-    if (conversationCountError) {
+    if (lastMessageError) {
       await refundQuota();
       return jsonResponse({ error: '요청을 처리하지 못했습니다.' }, 500);
     }
-    const isFirstMessage = (conversationMessageCount ?? 0) === 0;
+    const lastMessage = lastMessages?.[0];
+    const isFirstMessage = !lastMessage;
 
-    const { error: insertUserError } = await supabase
-      .from('chat_messages')
-      .insert({ user_id: userId, role: 'user', content, conversation_id: conversationId });
+    // 답을 못 받고 "다시 시도"를 누른 경우다. 질문은 이미 저장돼 있으니 또 넣지 않는다.
+    const isRetry = lastMessage?.role === 'user' && lastMessage.content === content;
 
-    if (insertUserError) {
-      await refundQuota();
-      return jsonResponse({ error: '요청을 처리하지 못했습니다.' }, 500);
+    if (!isRetry) {
+      const { error: insertUserError } = await supabase
+        .from('chat_messages')
+        .insert({ user_id: userId, role: 'user', content, conversation_id: conversationId });
+
+      if (insertUserError) {
+        await refundQuota();
+        return jsonResponse({ error: '요청을 처리하지 못했습니다.' }, 500);
+      }
     }
 
     // 대화 목록을 최근 활동순으로 정렬하려면 updated_at을 여기서 갱신해야 한다.
