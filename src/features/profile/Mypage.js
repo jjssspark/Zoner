@@ -7,6 +7,8 @@ import { focusLevel } from '../../lib/focusLevel';
 import Skeleton from '../../components/ui/Skeleton';
 import { buildQuickActionMeta } from '../../lib/quickActions';
 import { purgeExpiredSessions } from '../../lib/trash';
+import { clearDraft } from '../../lib/sessionDraft';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import './Mypage.css';
 
 const QUICK_ACTIONS = [
@@ -79,6 +81,8 @@ export const Mypage = () => {
 
   const [recentSessions, setRecentSessions] = useState([]);
   const [totalSessions, setTotalSessions] = useState(null);
+  // closed | asking | deleting | failed
+  const [deleteStep, setDeleteStep] = useState('closed');
 
   useEffect(() => {
     let isMounted = true;
@@ -127,6 +131,21 @@ export const Mypage = () => {
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
+    navigate('/');
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteStep === 'deleting') return;
+    setDeleteStep('deleting');
+    const { error } = await supabase.functions.invoke('delete-account');
+    if (error) {
+      console.error('Mypage: failed to delete account', error);
+      setDeleteStep('failed');
+      return;
+    }
+    clearDraft(user.id);
+    // 계정이 이미 없어서 서버 로그아웃은 실패한다. 이 브라우저의 로그인 정보만 지운다.
+    await supabase.auth.signOut({ scope: 'local' });
     navigate('/');
   };
 
@@ -296,7 +315,32 @@ export const Mypage = () => {
             ))}
           </div>
         </section>
+
+        <button
+          type="button"
+          className="mypage__delete-account"
+          onClick={() => setDeleteStep('asking')}
+        >
+          회원 탈퇴
+        </button>
       </main>
+
+      {deleteStep !== 'closed' && (
+        <ConfirmDialog
+          title="정말 탈퇴할까요?"
+          description={
+            deleteStep === 'failed'
+              ? '탈퇴하지 못했습니다. 잠시 뒤에 다시 시도해주세요.'
+              : '학습 기록, 저장한 영상, AI 대화가 모두 바로 지워지고 되돌릴 수 없습니다.'
+          }
+          confirmLabel={deleteStep === 'deleting' ? '지우는 중...' : '모두 지우고 탈퇴'}
+          cancelLabel="취소"
+          onConfirm={handleDeleteAccount}
+          onCancel={() => {
+            if (deleteStep !== 'deleting') setDeleteStep('closed');
+          }}
+        />
+      )}
     </div>
   );
 };

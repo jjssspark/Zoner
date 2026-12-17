@@ -1,6 +1,6 @@
 // 실행: deno test --allow-env --allow-net --allow-read supabase/functions/tests/
 //
-// 두 함수를 통째로 돌린다. Supabase와 Groq 주소로 나가는 요청만 가짜로 바꾼다.
+// 서버 함수를 통째로 돌린다. Supabase와 Groq 주소로 나가는 요청만 가짜로 바꾼다.
 // 실제 Groq 답변의 품질은 여기서 확인하지 못한다.
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 
@@ -21,6 +21,9 @@ let groqCalls: { headers: Headers; body: any }[] = [];
 let rpcCalls: string[] = [];
 let inserted: Row[] = [];
 let logs: string[] = [];
+let videoFiles: string[] = [];
+let canRemoveVideos = true;
+let deletedUsers: string[] = [];
 
 const json = (body: unknown, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), {
@@ -34,6 +37,30 @@ globalThis.fetch = async (input: any, init?: any) => {
   if (req.url === GROQ_URL) {
     groqCalls.push({ headers: req.headers, body: await req.json() });
     return groq();
+  }
+  if (pathname === '/storage/v1/object/list/session-videos') {
+    const { prefix, limit } = await req.json();
+    return json(
+      videoFiles
+        .filter((path) => path.startsWith(`${prefix}/`))
+        .slice(0, limit)
+        .map((path) => ({ name: path.slice(prefix.length + 1), id: path }))
+    );
+  }
+  if (pathname === '/storage/v1/object/session-videos' && req.method === 'DELETE') {
+    if (!canRemoveVideos) return json({ message: 'storage down' }, 500);
+    const { prefixes } = await req.json();
+    videoFiles = videoFiles.filter((path) => !prefixes.includes(path));
+    return json(prefixes.map((name: string) => ({ name })));
+  }
+  if (pathname.startsWith('/auth/v1/admin/users/')) {
+    const id = pathname.split('/').pop()!;
+    // supabase-js는 지우기 전에 같은 주소로 계정을 한 번 조회한다.
+    if (req.method === 'DELETE') deletedUsers.push(id);
+    return json({ id });
+  }
+  if (pathname === '/auth/v1/user' && req.headers.get('authorization') === 'Bearer bad-jwt') {
+    return json({ message: 'invalid JWT' }, 401);
   }
   if (pathname === '/auth/v1/user') return json({ id: USER_ID, aud: 'authenticated' });
   if (pathname.startsWith('/rest/v1/rpc/')) {
@@ -61,7 +88,8 @@ console.error = (...args: unknown[]) =>
   logs.push(args.map((a) => (typeof a === 'string' ? a : Deno.inspect(a))).join(' '));
 await import('../ai-chat/index.ts');
 await import('../report-insight/index.ts');
-const [chat, report] = handlers;
+await import('../delete-account/index.ts');
+const [chat, report, deleteAccount] = handlers;
 
 const post = (body: unknown) =>
   new Request('https://fn.test', {
@@ -90,6 +118,9 @@ function test(name: string, run: () => Promise<void>) {
       rpcCalls = [];
       inserted = [];
       logs = [];
+      videoFiles = [];
+      canRemoveVideos = true;
+      deletedUsers = [];
       groq = () => sse(delta('답'), '[DONE]');
       await run();
     },
@@ -284,4 +315,34 @@ test('조언: Groq가 거절하면 횟수를 돌려준다', async () => {
 test('조언: 답이 비어 있으면 오류로 알린다', async () => {
   groq = () => json({ choices: [{ message: { content: '' } }] });
   assertEquals((await askReport()).status, 502);
+});
+
+test('탈퇴: 내 영상을 모두 지운 뒤 내 계정을 지운다', async () => {
+  const others = '00000000-0000-4000-8000-000000000009/a.webm';
+  videoFiles = [others, ...Array.from({ length: 150 }, (_, i) => `${USER_ID}/${i}.webm`)];
+  const res = await deleteAccount(post({}));
+  assertEquals(res.status, 200);
+  assertEquals(videoFiles, [others]);
+  assertEquals(deletedUsers, [USER_ID]);
+});
+
+test('탈퇴: 요청에 남의 번호를 넣어도 내 계정만 지운다', async () => {
+  await deleteAccount(post({ userId: '00000000-0000-4000-8000-000000000009' }));
+  assertEquals(deletedUsers, [USER_ID]);
+});
+
+test('탈퇴: 영상을 못 지우면 계정도 남겨서 다시 시도할 수 있게 한다', async () => {
+  videoFiles = [`${USER_ID}/a.webm`];
+  canRemoveVideos = false;
+  const res = await deleteAccount(post({}));
+  assertEquals(res.status, 500);
+  assertEquals(deletedUsers, []);
+});
+
+test('탈퇴: 로그인 확인이 안 되면 아무것도 지우지 않는다', async () => {
+  const res = await deleteAccount(
+    new Request('https://fn.test', { method: 'POST', headers: { Authorization: 'Bearer bad-jwt' } })
+  );
+  assertEquals(res.status, 401);
+  assertEquals(deletedUsers, []);
 });
