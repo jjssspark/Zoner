@@ -400,7 +400,7 @@ Storage는 `(storage.foldername(name))[1] = auth.uid()::text`가 기준이다.
 | 10 | `20260806150000_add_video_path…` | `video_path` 추가 + 뷰 갱신 |
 | 11 | `20260806160000_create_session_videos_bucket` | 버킷 + Storage RLS 4 |
 | 12 | `20261119090000_create_ai_usage_quota` | ai_usage(정책 0) + 차감·환불 함수 + 실행 권한 |
-| 13 | `20261216090000_chat_messages_insert_own_conversation` | 메시지를 넣을 때 대화방 주인도 확인 (실제 DB에는 아직 적용 안 함) |
+| 13 | `20261216090000_chat_messages_insert_own_conversation` | 메시지를 넣을 때 대화방 주인도 확인 (2026-12-17 실제 DB에 적용) |
 
 ### 7번은 한 번만 실행할 수 있다
 
