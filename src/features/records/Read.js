@@ -97,7 +97,7 @@ export const Read = () => {
       const { data } = await supabase
         .from('active_study_sessions')
         .select(
-          'id, started_at, duration_seconds, focus_score, timeline, focus_breakdown, alerts, video_path'
+          'id, started_at, duration_seconds, focus_score, timeline, focus_breakdown, alerts, video_path, advice'
         )
         .eq('id', sessionId)
         .eq('user_id', user.id)
@@ -171,10 +171,16 @@ export const Read = () => {
     };
   }, [session, user.id]);
 
-  // 조언은 지표와 성향이 다 모인 뒤 한 번만 부른다. 유료 호출이라
-  // 최근 기록이 도착하기 전에 미리 부르면 같은 리포트에 두 번 과금된다.
+  // 조언은 지표와 성향이 다 모인 뒤 한 번만 만들고 세션에 저장한다. 횟수 한도가
+  // 있는 호출이라, 다시 열었을 때는 저장해 둔 것을 보여준다.
   useEffect(() => {
     if (!session || recentSessions === null) return undefined;
+
+    if (Array.isArray(session.advice) && session.advice.length > 0) {
+      setAdvice(session.advice);
+      setAdviceStatus('ready');
+      return undefined;
+    }
 
     const controller = new AbortController();
     let isMounted = true;
@@ -202,6 +208,15 @@ export const Read = () => {
         if (isMounted) {
           setAdvice(items);
           setAdviceStatus('ready');
+        }
+
+        if (items.length > 0) {
+          // 저장에 실패해도 조언은 이미 화면에 있다. 다음에 열 때 다시 만들 뿐이다.
+          const { error } = await supabase
+            .from('study_sessions')
+            .update({ advice: items })
+            .eq('id', session.id);
+          if (error) console.error('조언 저장 실패:', error);
         }
       } catch {
         // 조언은 리포트의 곁가지다. 함수가 배포되지 않았거나 죽어도

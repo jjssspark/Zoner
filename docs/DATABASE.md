@@ -37,6 +37,7 @@ erDiagram
         jsonb focus_breakdown "null 허용"
         jsonb alerts "null 허용"
         text video_path "null 허용"
+        jsonb advice "null 허용"
         timestamptz deleted_at "휴지통"
         timestamptz created_at
     }
@@ -97,7 +98,7 @@ create policy "profiles_insert_own" on profiles for insert with check (auth.uid(
 
 ## study_sessions
 
-세션 한 건의 결과 전체. 이 앱에서 가장 많이 바뀐 테이블이고, 컬럼 4개가 나중에 붙었다.
+세션 한 건의 결과 전체. 이 앱에서 가장 많이 바뀐 테이블이고, 컬럼 5개가 나중에 붙었다.
 
 ```sql
 create table study_sessions (
@@ -116,6 +117,7 @@ alter table study_sessions add column deleted_at timestamptz null;       -- 2026
 alter table study_sessions add column focus_breakdown jsonb;             -- 20260805150000
 alter table study_sessions add column alerts jsonb;                      -- 20260806140000
 alter table study_sessions add column video_path text null;              -- 20260806150000
+alter table study_sessions add column advice jsonb null;                 -- 20261217090000
 
 create index idx_study_sessions_user_deleted_at on study_sessions (user_id, deleted_at);
 ```
@@ -129,6 +131,7 @@ create index idx_study_sessions_user_deleted_at on study_sessions (user_id, dele
 | `timeline` | `src/lib/focusTracker.js` | 1분 버킷의 집중도 배열. 리포트 그래프의 x축 |
 | `focus_breakdown` | 〃 | 6개 판정 사유별 비율. `Read.js`의 원인별 표시에 쓰인다 |
 | `alerts` | `src/lib/alertEngine.js` | 비집중 알림 구간 목록. `시간당 알림 횟수`의 원천 |
+| `advice` | `src/features/records/Read.js` | AI 조언 문장 배열. 리포트를 처음 열 때 한 번 만들어 저장한다 |
 
 세 컬럼 모두 나중에 붙었고, `focus_breakdown`·`alerts`·`video_path`는 **null을 허용한다.**
 그 전에 저장된 세션은 값이 없고, 리포트는 null이면 해당 섹션을 렌더하지 않으므로 깨지지 않는다.
@@ -167,7 +170,7 @@ create policy "study_sessions_delete_own" on study_sessions for delete using (au
 create or replace view active_study_sessions with (security_invoker = true) as
 select
   id, user_id, started_at, ended_at, duration_seconds, focus_score, timeline,
-  created_at, deleted_at, focus_breakdown, alerts, video_path
+  created_at, deleted_at, focus_breakdown, alerts, video_path, advice
 from study_sessions
 where deleted_at is null;
 ```
@@ -384,7 +387,7 @@ Storage는 `(storage.foldername(name))[1] = auth.uid()::text`가 기준이다.
 
 ## 마이그레이션 적용 순서
 
-12개를 파일명 순서대로 실행한다. **순서를 지켜야 하는 이유가 실제로 있다.**
+14개를 파일명 순서대로 실행한다. **순서를 지켜야 하는 이유가 실제로 있다.**
 
 | # | 파일 | 하는 일 |
 |---|---|---|
@@ -401,6 +404,7 @@ Storage는 `(storage.foldername(name))[1] = auth.uid()::text`가 기준이다.
 | 11 | `20260806160000_create_session_videos_bucket` | 버킷 + Storage RLS 4 |
 | 12 | `20261119090000_create_ai_usage_quota` | ai_usage(정책 0) + 차감·환불 함수 + 실행 권한 |
 | 13 | `20261216090000_chat_messages_insert_own_conversation` | 메시지를 넣을 때 대화방 주인도 확인 (2026-12-17 실제 DB에 적용) |
+| 14 | `20261217090000_add_advice_to_study_sessions` | `advice` 추가 + 뷰 갱신 |
 
 ### 7번은 한 번만 실행할 수 있다
 
