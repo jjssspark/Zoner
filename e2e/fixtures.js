@@ -58,13 +58,17 @@ const studySession = (i) => ({
 
 const sessions = [studySession(1), studySession(2), studySession(3)];
 
-const json = (route, body, count) =>
-  route.fulfill({
+// .single()로 부르면 배열이 아니라 한 줄만 와야 한다.
+const json = (route, rows, count) => {
+  const wantsOne = (route.request().headers().accept || '').includes('vnd.pgrst.object');
+  const body = wantsOne && Array.isArray(rows) ? rows[0] ?? null : rows;
+  return route.fulfill({
     status: 200,
     contentType: 'application/json',
     headers: count === undefined ? {} : { 'Content-Range': `0-${Math.max(count - 1, 0)}/${count}` },
     body: JSON.stringify(body),
   });
+};
 
 /** 로그인된 것처럼 보이게 한다. page.goto 전에 부른다. */
 async function signIn(context) {
@@ -83,10 +87,14 @@ async function signIn(context) {
 
 /** 세션 없이 보호 라우트를 때릴 때도 API는 막아 둔다(외부로 나가지 않게). */
 async function mockApi(context, { signedIn = true } = {}) {
+  // Playwright는 나중에 등록한 규칙을 먼저 쓴다. 그래서 넓은 규칙을 앞에 둔다.
+  // 순서가 거꾸로면 아래 세션 기록 대신 빈 배열이 나가고, 테스트는 빈 화면을 보고도 통과한다.
+  await context.route('**supabase.co/**', (route) => json(route, []));
+  await context.route('**/rest/v1/**', (route) => json(route, [], 0));
+  await context.route('**/auth/v1/**', (route) => json(route, signedIn ? session : {}));
   await context.route('**/auth/v1/user*', (route) =>
     signedIn ? json(route, user) : route.fulfill({ status: 401, contentType: 'application/json', body: '{}' })
   );
-  await context.route('**/auth/v1/**', (route) => json(route, signedIn ? session : {}));
   await context.route('**/rest/v1/profiles*', (route) =>
     json(route, [{ id: USER_ID, name: 'E2E', created_at: '2026-08-01T00:00:00Z' }], 1)
   );
@@ -108,9 +116,6 @@ async function mockApi(context, { signedIn = true } = {}) {
       created_at: '2026-11-17T00:00:00Z', updated_at: '2026-11-17T01:00:00Z',
     }], 1)
   );
-  await context.route('**/rest/v1/**', (route) => json(route, [], 0));
-  // 어떤 이유로도 실제 외부 호출이 나가지 않게 마지막 그물을 친다.
-  await context.route('**supabase.co/**', (route) => json(route, []));
 }
 
 module.exports = { user, session, sessions, signIn, mockApi, projectRef, USER_ID };

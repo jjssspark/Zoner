@@ -60,8 +60,8 @@ Zoner는 학습 중 웹캠 영상을 **브라우저 안에서만** 분석해 5�
 | 리포트 | 파생 지표 **9종** + AI 조언 문단 (수치는 앱이 계산) |
 | 권한 | **RLS 정책 17개** — 앱 코드가 아니라 DB가 막는다 |
 | 영상 | 프레임은 브라우저 밖으로 안 나감. 녹화 파일은 종료할 때 저장을 고른 경우에만 올라감 |
-| 테스트 | 단위 **284개** / 23 스위트 · E2E **37개** · 서버 함수 **16개** 전부 통과 |
-| 문서 | ADR **7건** · 트러블슈팅 **26건** · API · DB 명세 |
+| 테스트 | 단위 **284개** / 23 스위트 · E2E **40개** · 서버 함수 **16개** 전부 통과 |
+| 문서 | ADR **7건** · 트러블슈팅 **27건** · API · DB 명세 |
 | 번들 | gzip **210.46 kB** (JS 198.33 + CSS 12.13) |
 
 ## 목차
@@ -266,7 +266,7 @@ npm start        # http://localhost:3000
 > [!IMPORTANT]
 > **웹캠 권한이 필요하다.** 브라우저 정책상 `localhost` 또는 `https`에서만 카메라가 열린다.
 
-DB 스키마가 필요하면 `supabase/migrations/`의 SQL 12개를 파일명 순서대로 실행한다.
+DB 스키마가 필요하면 `supabase/migrations/`의 SQL 14개를 파일명 순서대로 실행한다.
 순서 의존이 있으니 [`docs/DATABASE.md`](docs/DATABASE.md)의 적용 순서 절을 먼저 읽는 편이 좋다.
 
 <details>
@@ -438,7 +438,7 @@ src/
 | 문서 | 내용 |
 |---|---|
 | [`docs/adr/`](docs/adr/README.md) | 기술 의사결정 6건. 결과 칸에 **틀린 예측을 그대로** 적었다 |
-| [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | TS-001~026 전문. 증상·재현 조건·**실패한 시도**·근본 원인·검증 |
+| [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | TS-001~027 전문. 증상·재현 조건·**실패한 시도**·근본 원인·검증 |
 | [`docs/API.md`](docs/API.md) | Edge Functions 2개의 요청·응답 계약 |
 | [`docs/DATABASE.md`](docs/DATABASE.md) | 스키마·RLS 17정책·마이그레이션 순서 의존 |
 

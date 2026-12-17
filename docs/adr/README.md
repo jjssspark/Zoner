@@ -30,5 +30,5 @@ flowchart LR
 
 ## 관련 문서
 
-- [../TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — TS-001~026 전체
+- [../TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — TS-001~027 전체
 - [../DATABASE.md](../DATABASE.md) · [../API.md](../API.md) — ADR-002·003이 만든 결과물
