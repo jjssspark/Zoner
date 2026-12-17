@@ -1,4 +1,8 @@
+import fs from 'fs';
+import path from 'path';
 import {
+  MEDIAPIPE_VERSION,
+  loadFaceLandmarker,
   computeYawPitchDegrees,
   computeTickFocused,
   isEyesClosed,
@@ -8,6 +12,17 @@ import {
   ROLLING_WINDOW_MS,
   REASON,
 } from './focusTracker';
+
+const mockForVisionTasks = jest.fn();
+const mockCreateFromOptions = jest.fn();
+jest.mock(
+  '@mediapipe/tasks-vision',
+  () => ({
+    FilesetResolver: { forVisionTasks: (...args) => mockForVisionTasks(...args) },
+    FaceLandmarker: { createFromOptions: (...args) => mockCreateFromOptions(...args) },
+  }),
+  { virtual: true }
+);
 
 const identityMatrix = {
   data: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
@@ -371,5 +386,30 @@ describe('computeRollingFocus', () => {
     const ticks = [tickAt(50000, false), tickAt(1000, true)];
 
     expect(computeRollingFocus(ticks, NOW, 10000)).toBe(100);
+  });
+});
+
+describe('loadFaceLandmarker', () => {
+  test('CDN 버전이 설치된 패키지 버전과 같다', () => {
+    const pkg = JSON.parse(
+      fs.readFileSync(
+        path.join(process.cwd(), 'node_modules/@mediapipe/tasks-vision/package.json'),
+        'utf8'
+      )
+    );
+
+    expect(MEDIAPIPE_VERSION).toBe(pkg.version);
+  });
+
+  test('한 번 실패해도 다음 호출은 다시 받아온다', async () => {
+    const landmarker = {};
+    mockForVisionTasks.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({});
+    mockCreateFromOptions.mockResolvedValueOnce(landmarker);
+
+    await expect(loadFaceLandmarker()).rejects.toThrow('network');
+    await expect(loadFaceLandmarker()).resolves.toBe(landmarker);
+    expect(mockForVisionTasks).toHaveBeenLastCalledWith(
+      expect.stringContaining(`tasks-vision@${MEDIAPIPE_VERSION}/wasm`)
+    );
   });
 });

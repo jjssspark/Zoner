@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { callGroq } from '../_shared/groq.ts';
 
 // 학습 리포트의 조언 문단을 만든다.
 //
@@ -9,17 +10,17 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // 숫자는 Number로 강제 변환하고 라벨은 허용 목록으로만 받는다. 그대로
 // 프롬프트에 이어붙이면 조작된 클라이언트가 지시문을 심을 수 있다.
 
-const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY')!;
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-const MODEL = 'claude-haiku-4-5-20251001';
-const MAX_TOKENS = 700;
+// 조언은 짧지만, 답하기 전에 속으로 생각하는 양까지 들어갈 수 있게 잡은 값이다.
+const MAX_TOKENS = 1500;
+const REPORT_TIMEOUT_MS = 30_000;
 const MAX_ADVICE_ITEMS = 4;
 
 // 하루에 허용하는 조언 생성 횟수. 세션 하나당 한 번 부르는 기능이라 정상
 // 사용자는 여기에 닿지 않는다. 막는 대상은 반복 호출이다 — 이 함수에는
-// 제한이 아예 없어서, 로그인만 하면 Anthropic API를 무한정 태울 수 있었다.
+// 제한이 아예 없어서, 로그인만 하면 AI API를 무한정 부를 수 있었다.
 const DAILY_REPORT_LIMIT = 20;
 
 // ⚠️ src/lib/sessionMetrics.js의 WARMUP_MINUTES와 같은 값이어야 한다.
@@ -104,7 +105,11 @@ function jsonResponse(body: unknown, status: number) {
 
 // 유한한 숫자만 통과시킨다. NaN·Infinity·문자열이 프롬프트에 박히면
 // 모델이 그걸 사실로 읽는다.
+//
+// null을 먼저 거르는 이유: Number(null)은 0이다. 그대로 두면 "한 번도 안 무너짐"
+// (firstBreakMinute: null)이 "0분에 무너짐"으로 바뀌어 모델에 전달된다.
 function num(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -117,15 +122,20 @@ function line(label: string, value: number | null, unit = ''): string | null {
   return value === null ? null : `- ${label}: ${value}${unit}`;
 }
 
+function minutes(value: unknown): number | null {
+  const seconds = num(value);
+  return seconds === null ? null : Math.round(seconds / 60);
+}
+
 function describeSession(raw: Record<string, unknown>): string[] {
   const distraction = raw.topDistraction as Record<string, unknown> | null;
   const reason = oneOf(distraction?.reason, REASONS);
   const ratio = num(distraction?.ratio);
 
   return [
-    line('학습 시간(분)', Math.round((num(raw.durationSeconds) ?? 0) / 60)),
+    line('학습 시간(분)', minutes(raw.durationSeconds)),
     line('종합 집중도', num(raw.focusScore), '%'),
-    line('순 집중 시간(분)', Math.round((num(raw.netFocusSeconds) ?? 0) / 60)),
+    line('순 집중 시간(분)', minutes(raw.netFocusSeconds)),
     line('최장 연속 집중(분)', num(raw.longestStreakMinutes)),
     line(
       `처음 집중이 무너진 시점(분, 첫 ${WARMUP_MINUTES}분 워밍업 제외)`,
@@ -266,46 +276,37 @@ Deno.serve(async (req) => {
       );
     }
 
-    let anthropicResponse: Response;
-    try {
-      anthropicResponse = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': ANTHROPIC_API_KEY,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          max_tokens: MAX_TOKENS,
-          system: SYSTEM_PROMPT,
-          messages: [{ role: 'user', content: userPrompt }],
-        }),
-      });
-    } catch (fetchError) {
-      // 모델에 닿지도 못했다. 깎은 한도를 돌려준다.
+    const result = await callGroq({
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: userPrompt },
+      ],
+      maxTokens: MAX_TOKENS,
+      stream: false,
+      timeoutMs: REPORT_TIMEOUT_MS,
+    });
+
+    if (result.response === null) {
+      // 조언을 못 받았으므로 깎은 한도를 돌려준다.
       await refundQuota();
-      console.error('Anthropic 호출 실패:', fetchError);
-      return jsonResponse({ error: '조언을 만들지 못했습니다.' }, 502);
+      return result.busyMessage
+        ? jsonResponse({ error: result.busyMessage }, 503)
+        : jsonResponse({ error: '조언을 만들지 못했습니다.' }, 502);
     }
 
-    if (!anthropicResponse.ok) {
-      // 모델이 응답을 거부했다. 조언을 못 받았으므로 칸도 깎지 않는다.
-      await refundQuota();
+    const completion = await result.response.json();
+    const text = completion.choices?.[0]?.message?.content ?? '';
+    if (text.trim().length === 0) {
+      console.error('Groq 조언이 비어 있음:', completion.choices?.[0]?.finish_reason);
       return jsonResponse({ error: '조언을 만들지 못했습니다.' }, 502);
     }
-
-    const result = await anthropicResponse.json();
-    const text = (result.content || [])
-      .filter((block: { type?: string }) => block.type === 'text')
-      .map((block: { text?: string }) => block.text || '')
-      .join('');
 
     return jsonResponse(
       { advice: parseAdvice(text).slice(0, MAX_ADVICE_ITEMS) },
       200
     );
-  } catch {
+  } catch (error) {
+    console.error('Unexpected error in report-insight handler:', error);
     return jsonResponse({ error: '조언을 만들지 못했습니다.' }, 500);
   }
 });

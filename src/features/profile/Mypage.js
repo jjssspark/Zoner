@@ -6,6 +6,7 @@ import ScoreRing from '../../components/ui/ScoreRing';
 import { focusLevel } from '../../lib/focusLevel';
 import Skeleton from '../../components/ui/Skeleton';
 import { buildQuickActionMeta } from '../../lib/quickActions';
+import { purgeExpiredSessions } from '../../lib/trash';
 import './Mypage.css';
 
 const QUICK_ACTIONS = [
@@ -14,8 +15,6 @@ const QUICK_ACTIONS = [
   { label: '학습 기록', path: '/save', icon: '◉', metaKey: 'records', staticMeta: null },
   { label: '휴지통', path: '/trash', icon: '⌦', metaKey: null, staticMeta: '삭제한 기록 복구' },
 ];
-
-const RECOMMENDED = ['요금제 업그레이드', '개인 설정', '프로모션'];
 
 // 장식 요소(스캔 라인·아이콘)는 aria-hidden으로 빼고, 보조 문구는 aria-label에
 // 합성해 넣는다. 그러지 않으면 스크린리더가 라벨과 수치를 별개 조각으로 읽는다.
@@ -115,6 +114,12 @@ export const Mypage = () => {
 
     loadUser();
 
+    // 휴지통을 안 여는 사용자도 있어서 여기서도 30일 지난 기록을 정리한다.
+    // 화면에 보이는 값과는 상관없으므로 기다리지 않는다.
+    purgeExpiredSessions(user.id).catch((error) => {
+      console.error('Mypage: failed to purge expired sessions', error);
+    });
+
     return () => {
       isMounted = false;
     };
@@ -188,16 +193,16 @@ export const Mypage = () => {
           </h2>
           {hasSessions ? (
             <div className="focus-gauge__summary">
-              <ScoreRing value={summaryScore} size="lg" label="평균" />
+              <ScoreRing value={summaryScore} size="lg" label={`최근 ${recentSessions.length}회 평균`} />
               <dl className="focus-gauge__stats">
                 <div>
-                  <dt>세션</dt>
+                  <dt>최근 세션</dt>
                   <dd className="focus-gauge__stat-value">
                     {recentSessions.length}
                   </dd>
                 </div>
                 <div>
-                  <dt>최고 점수</dt>
+                  <dt>최근 최고 점수</dt>
                   <dd className="focus-gauge__stat-value">{maxScore}%</dd>
                 </div>
               </dl>
@@ -288,25 +293,6 @@ export const Mypage = () => {
                 meta={action.metaKey ? quickActionMeta[action.metaKey] : null}
                 onSelect={() => navigate(action.path)}
               />
-            ))}
-          </div>
-        </section>
-
-        <section
-          aria-labelledby="recommended-heading"
-          className="record-section"
-        >
-          <h2 id="recommended-heading" className="record-section__title">
-            추천 서비스
-          </h2>
-          <div className="recommended-list">
-            {RECOMMENDED.map((item) => (
-              <div
-                key={item}
-                className="recommended-card fade-in-content"
-              >
-                {item}
-              </div>
             ))}
           </div>
         </section>

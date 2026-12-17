@@ -1,13 +1,20 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { callGroq } from '../_shared/groq.ts';
 
-const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY')!;
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-const MODEL = 'claude-haiku-4-5-20251001';
 const MAX_MESSAGE_LENGTH = 4000;
 const DAILY_MESSAGE_LIMIT = 30;
-const SYSTEM_PROMPT = '당신은 학습을 돕는 AI 보조 튜터입니다. 간결하고 실용적으로 답하세요.';
+// Groq 무료 한도가 분당 8천 토큰이라 긴 대화를 전부 보내면 거절된다.
+const MAX_CONTEXT_LENGTH = 4000;
+// 답하기 전에 속으로 생각하는 양까지 들어갈 수 있게 잡은 값이다.
+const MAX_TOKENS = 2048;
+const CHAT_TIMEOUT_MS = 60_000;
+// 화면이 글자를 그대로 보여줘서 마크다운 기호가 있으면 지저분하게 보인다.
+const SYSTEM_PROMPT =
+  '당신은 학습을 돕는 AI 보조 튜터입니다. 한국어로 간결하고 실용적으로 답하세요. ' +
+  '표, 별표, 샵 같은 마크다운 기호와 LaTeX 수식은 쓰지 말고 일반 글로만 쓰세요.';
 
 const MAX_TITLE_LENGTH = 20;
 const DEFAULT_CONVERSATION_TITLE = '새 대화';
@@ -131,6 +138,7 @@ Deno.serve(async (req) => {
       .eq('conversation_id', conversationId);
 
     if (conversationCountError) {
+      await refundQuota();
       return jsonResponse({ error: '요청을 처리하지 못했습니다.' }, 500);
     }
     const isFirstMessage = (conversationMessageCount ?? 0) === 0;
@@ -140,6 +148,7 @@ Deno.serve(async (req) => {
       .insert({ user_id: userId, role: 'user', content, conversation_id: conversationId });
 
     if (insertUserError) {
+      await refundQuota();
       return jsonResponse({ error: '요청을 처리하지 못했습니다.' }, 500);
     }
 
@@ -172,117 +181,113 @@ Deno.serve(async (req) => {
       .limit(20);
 
     if (historyError) {
+      await refundQuota();
       return jsonResponse({ error: '요청을 처리하지 못했습니다.' }, 500);
     }
 
-    const messages = (history ?? [])
-      .slice()
-      .reverse()
-      .map((m) => ({ role: m.role, content: m.content }));
+    // history는 최신순이다. 최근 메시지부터 담고, 한도를 넘으면 그 앞은 버린다.
+    // 방금 보낸 질문은 길이와 상관없이 항상 들어간다.
+    const messages: { role: string; content: string }[] = [];
+    let contextLength = 0;
+    for (const { role, content: text } of history ?? []) {
+      contextLength += text.length;
+      if (messages.length > 0 && contextLength > MAX_CONTEXT_LENGTH) break;
+      messages.unshift({ role, content: text });
+    }
 
-    // Anthropic Messages API는 첫 메시지가 role 'user'여야 한다.
-    // 20건 윈도우가 assistant 행에서 시작하는 경우를 잘라낸다.
+    // 잘린 앞부분이 답변에서 시작하면 어떤 질문의 답인지 알 수 없으니 뺀다.
     while (messages.length > 0 && messages[0].role !== 'user') {
       messages.shift();
     }
 
-    let anthropicResponse: Response;
-    try {
-      anthropicResponse = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': ANTHROPIC_API_KEY,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          max_tokens: 1024,
-          system: SYSTEM_PROMPT,
-          messages,
-          stream: true,
-        }),
-      });
-    } catch (fetchError) {
-      await refundQuota();
-      console.error('Anthropic 호출 실패:', fetchError);
-      return jsonResponse({ error: 'AI 응답을 받지 못했습니다.' }, 502);
-    }
+    const result = await callGroq({
+      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+      maxTokens: MAX_TOKENS,
+      stream: true,
+      timeoutMs: CHAT_TIMEOUT_MS,
+    });
 
-    if (!anthropicResponse.ok || !anthropicResponse.body) {
+    if (!result.response?.body) {
       // 스트림이 시작되지도 않았다. 받은 답이 없으니 칸도 돌려준다.
       // (스트림 도중 끊기는 경우는 환불하지 않는다 — 모델은 이미 돌았다.)
       await refundQuota();
-      return jsonResponse({ error: 'AI 응답을 받지 못했습니다.' }, 502);
+      // 429는 화면이 "내 하루 한도를 다 씀"으로 읽고 입력창을 잠그므로 503을 쓴다.
+      const busyMessage = result.response === null ? result.busyMessage : null;
+      return busyMessage
+        ? jsonResponse({ error: busyMessage }, 503)
+        : jsonResponse({ error: 'AI 응답을 받지 못했습니다.' }, 502);
     }
 
+    const reader = result.response.body.getReader();
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
-    let fullText = '';
-    let assistantStreamError = false;
+    let hasLeft = false;
 
     const stream = new ReadableStream({
       async start(controller) {
-        const reader = anthropicResponse.body!.getReader();
+        // 사용자가 나가도 끝까지 받아서 저장한다. 횟수는 이미 썼고, 다시 들어오면 답이 보여야 한다.
+        const send = (payload: string) => {
+          if (!hasLeft) controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
+        };
+        const close = () => {
+          if (!hasLeft) controller.close();
+        };
         let buffer = '';
+        let fullText = '';
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n\n');
-          buffer = lines.pop() ?? '';
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() ?? '';
 
-          for (const line of lines) {
-            const dataLine = line.split('\n').find((l) => l.startsWith('data: '));
-            if (!dataLine) continue;
-            const payload = dataLine.slice(6).trim();
-            if (payload === '[DONE]') continue;
+            for (const line of lines) {
+              if (!line.startsWith('data:')) continue;
+              const payload = line.slice(5).trim();
+              if (payload === '[DONE]') continue;
 
-            let event: any;
-            try {
-              event = JSON.parse(payload);
-            } catch {
-              continue;
-            }
+              const event = JSON.parse(payload);
+              if (event.error) throw new Error(event.error.message ?? '알 수 없는 오류');
 
-            if (event.type === 'error') {
-              assistantStreamError = true;
-              controller.enqueue(
-                encoder.encode(
-                  `data: ${JSON.stringify({ error: event.error?.message || '알 수 없는 오류가 발생했습니다.' })}\n\n`
-                )
-              );
-              controller.close();
-              return;
-            }
-
-            if (event.type === 'content_block_delta' && event.delta?.text) {
-              fullText += event.delta.text;
-              controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ text: event.delta.text })}\n\n`)
-              );
+              const text = event.choices?.[0]?.delta?.content;
+              if (text) {
+                fullText += text;
+                send(JSON.stringify({ text }));
+              }
             }
           }
+          if (fullText.length === 0) throw new Error('답이 비어 있음');
+        } catch (streamError) {
+          // JSON 오류 문구에는 답변 일부가 섞여 있어서 이름만 남긴다.
+          console.error(
+            'Groq 답변 중단:',
+            streamError instanceof SyntaxError ? streamError.name : streamError
+          );
+          send(JSON.stringify({ error: '답변이 중간에 끊겼어요. 다시 시도해주세요.' }));
+          close();
+          return;
         }
 
-        if (!assistantStreamError && fullText.length > 0) {
-          const { error: insertAssistantError } = await supabase
-            .from('chat_messages')
-            .insert({
-              user_id: userId,
-              role: 'assistant',
-              content: fullText,
-              conversation_id: conversationId,
-            });
+        const { error: insertAssistantError } = await supabase
+          .from('chat_messages')
+          .insert({
+            user_id: userId,
+            role: 'assistant',
+            content: fullText,
+            conversation_id: conversationId,
+          });
 
-          if (insertAssistantError) {
-            console.error('Failed to save assistant message:', insertAssistantError);
-          }
+        if (insertAssistantError) {
+          console.error('Failed to save assistant message:', insertAssistantError);
         }
 
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-        controller.close();
+        send('[DONE]');
+        close();
+      },
+      cancel() {
+        hasLeft = true;
       },
     });
 

@@ -682,20 +682,6 @@
   }
 }
 
-.recommended-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--space-4);
-}
-
-.recommended-card {
-  background-color: var(--color-surface-alt);
-  clip-path: var(--notch-path);
-  padding: var(--space-4);
-  text-align: center;
-  font-size: var(--text-sm);
-}
-
 @media (max-width: 767px) {
   .mypage__topbar {
     flex-wrap: wrap;

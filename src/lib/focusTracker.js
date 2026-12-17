@@ -182,6 +182,11 @@ export function aggregateSession(ticks, startedAt, endedAt) {
   };
 }
 
+// 설치된 @mediapipe/tasks-vision과 같은 버전이어야 한다. 버전을 빼면 CDN이 최신
+// WASM을 주기 때문에, 우리 코드는 그대로인데 어느 날 측정이 안 될 수 있다.
+// focusTracker.test.js가 설치 버전과 같은지 확인한다.
+export const MEDIAPIPE_VERSION = '1.0.1';
+
 let cachedFaceLandmarkerPromise = null;
 
 export async function loadFaceLandmarker() {
@@ -195,7 +200,7 @@ export async function loadFaceLandmarker() {
     );
 
     const vision = await FilesetResolver.forVisionTasks(
-      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm'
+      `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`
     );
 
     return FaceLandmarker.createFromOptions(vision, {
@@ -210,6 +215,11 @@ export async function loadFaceLandmarker() {
       numFaces: 1,
     });
   })();
+
+  // 실패한 Promise를 쥐고 있으면 화면을 나갔다 와도 같은 실패만 돌려준다.
+  cachedFaceLandmarkerPromise.catch(() => {
+    cachedFaceLandmarkerPromise = null;
+  });
 
   return cachedFaceLandmarkerPromise;
 }

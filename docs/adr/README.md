@@ -12,6 +12,7 @@
 | [004](004-dark-only-theme.md) | 다크 단일 테마 | 대비비 검증을 한 벌만 한다 | **절반만 맞았다.** 인쇄가 두 번째 매체로 등장 |
 | [005](005-ci-false-over-craco.md) | `CI=false` (CRACO 대신) | 서드파티 경고 하나에 빌드 의존성을 늘리지 않는다 | 통과. 대가를 알고 고른 선택 |
 | [006](006-error-direction.md) | 오판의 방향을 정함 | `looking_down`을 집중으로 셈 — 틀릴 방향을 고른 것 | 의도대로. 다만 기록을 늦게 남겼다 |
+| [007](007-groq-instead-of-claude.md) | AI를 Claude에서 Groq로 | 크레딧이 떨어져도 멈추지 않게 한다 | 채팅은 실제 사이트에서 확인함. 리포트 조언은 아직 |
 
 ## 서로 어떻게 얽혀 있나
 
@@ -29,5 +30,5 @@ flowchart LR
 
 ## 관련 문서
 
-- [../TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — TS-001~021 전체
+- [../TROUBLESHOOTING.md](../TROUBLESHOOTING.md) — TS-001~026 전체
 - [../DATABASE.md](../DATABASE.md) · [../API.md](../API.md) — ADR-002·003이 만든 결과물

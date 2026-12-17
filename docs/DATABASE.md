@@ -1,11 +1,11 @@
 # 데이터 모델
 
 Supabase(Postgres) 스키마와 권한 정책. 원문은 `supabase/migrations/`에 있고,
-이 문서는 그 11개 파일이 최종적으로 만드는 상태를 정리한 것이다.
+이 문서는 그 13개 파일이 최종적으로 만드는 상태를 정리한 것이다.
 
-- 테이블 4개, 뷰 1개, Storage 버킷 1개
+- 테이블 5개, 뷰 1개, Storage 버킷 1개
 - RLS 정책 **17개** — 전부 `auth.uid()` 기준 소유자 확인
-- 마이그레이션 11개. **파일명 순서대로** 적용해야 한다 (뒤에서 설명하는 순서 의존이 있다)
+- 마이그레이션 13개. **파일명 순서대로** 적용해야 한다 (뒤에서 설명하는 순서 의존이 있다)
 
 ---
 
@@ -136,8 +136,8 @@ create index idx_study_sessions_user_deleted_at on study_sessions (user_id, dele
 `duration_seconds`는 **타이머 틱 수가 아니라 벽시계 누적**이다. 그렇게 하지 않으면
 백그라운드 탭에서 학습 시간이 과소 기록된다 (TROUBLESHOOTING.md TS-005).
 
-`timeline`의 버킷 인덱스는 아직 `started_at` 기준 벽시계 분이라, 1분 이상 일시정지하면
-저장 시간과 그래프 x축의 기준이 어긋난다. 알고 남겨 둔 부채다.
+`timeline`의 1분 단위 구간은 일시정지를 뺀 학습 시간 기준이다. 2026-08-06(`d7bc8ee`) 전에 저장된
+세션은 실제 시각 기준이라, 길게 쉬었다면 그래프 숫자가 건너뛸 수 있다.
 
 ### 휴지통
 
@@ -400,6 +400,7 @@ Storage는 `(storage.foldername(name))[1] = auth.uid()::text`가 기준이다.
 | 10 | `20260806150000_add_video_path…` | `video_path` 추가 + 뷰 갱신 |
 | 11 | `20260806160000_create_session_videos_bucket` | 버킷 + Storage RLS 4 |
 | 12 | `20261119090000_create_ai_usage_quota` | ai_usage(정책 0) + 차감·환불 함수 + 실행 권한 |
+| 13 | `20261216090000_chat_messages_insert_own_conversation` | 메시지를 넣을 때 대화방 주인도 확인 (2026-12-17 실제 DB에 적용) |
 
 ### 7번은 한 번만 실행할 수 있다
 
