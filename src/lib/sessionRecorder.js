@@ -8,7 +8,9 @@
 // 녹화는 부가 기능이다. 어떤 실패도 예외로 새어나가 학습을 멈추면 안 된다.
 
 export const RECORDER_MIME_TYPE = 'video/webm;codecs=vp8';
-export const RECORDER_VIDEO_BITS_PER_SECOND = 400000;
+// 저장 한도 50MB 안에 약 40분이 들어가는 값이다. 자세와 자리에 있는지만 보면 되는
+// 영상이라 화질보다 길이를 골랐다.
+export const RECORDER_VIDEO_BITS_PER_SECOND = 150000;
 
 // 청크를 1초 단위로 받는다. timeslice 없이 stop()하면 그 시점에 한 번에
 // 인코딩되어 종료가 눈에 띄게 느려진다.

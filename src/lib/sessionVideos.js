@@ -4,14 +4,14 @@
 
 export const SESSION_VIDEO_BUCKET = 'session-videos';
 
-// 무료 티어 1GB 기준. 400kbps로 45분이 약 135MB이므로 3개면 약 400MB다.
+// 무료 티어 1GB 기준. 하나에 50MB까지라 한 사람이 최대 150MB를 쓴다.
 export const MAX_STORED_VIDEOS = 3;
 
 // 50MB. 마이그레이션의 버킷 file_size_limit과 반드시 같은 값이어야 한다.
 // 버킷의 file_size_limit은 Supabase 프로젝트의 전역 한도를 낮추기만 할 뿐
 // 올리지 못한다 — 실효 한도는 min(버킷, 전역)이고 전역이 우선한다. 이
 // 프로젝트는 Free 플랜이라 전역 한도가 50MB로 고정되어 있으므로 실제
-// 상한도 50MB다. 400kbps(RECORDER_VIDEO_BITS_PER_SECOND) 기준 약 16분
+// 상한도 50MB다. 150kbps(RECORDER_VIDEO_BITS_PER_SECOND) 기준 약 40분
 // 분량이며, 그보다 긴 세션은 영상을 저장할 수 없다.
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
