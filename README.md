@@ -19,10 +19,10 @@
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%C2%B7%20RLS-3ECF8E?logo=supabase&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-FaceLandmarker-0097A7?logo=google&logoColor=white)
-![Claude](https://img.shields.io/badge/Claude-Haiku%204.5-D97757?logo=anthropic&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq-gpt--oss--120b-F55036)
 ![Vercel](https://img.shields.io/badge/Vercel-deployed-000000?logo=vercel&logoColor=white)
 [![CI](https://github.com/jjssspark/Zoner/actions/workflows/ci.yml/badge.svg)](https://github.com/jjssspark/Zoner/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-281%20passed-4C9A2A)
+![Tests](https://img.shields.io/badge/tests-284%20passed-4C9A2A)
 ![E2E](https://img.shields.io/badge/e2e-36%20passed-2EAD33)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -59,9 +59,9 @@ Zoner는 학습 중 웹캠 영상을 **브라우저 안에서만** 분석해 5�
 | 판정 | **5초 주기** · 상태 6종 · 최근 2분 이동 창 |
 | 리포트 | 파생 지표 **9종** + AI 조언 문단 (수치는 앱이 계산) |
 | 권한 | **RLS 정책 17개** — 앱 코드가 아니라 DB가 막는다 |
-| 영상 | 프레임은 브라우저 밖으로 안 나감. 녹화는 사용자가 켰을 때만 |
-| 테스트 | 단위 **281개** / 23 스위트 · E2E **36개** 전부 통과 |
-| 문서 | ADR **6건** · 트러블슈팅 **24건** · API · DB 명세 |
+| 영상 | 프레임은 브라우저 밖으로 안 나감. 녹화 파일은 종료할 때 저장을 고른 경우에만 올라감 |
+| 테스트 | 단위 **284개** / 23 스위트 · E2E **37개** · 서버 함수 **16개** 전부 통과 |
+| 문서 | ADR **7건** · 트러블슈팅 **26건** · API · DB 명세 |
 | 번들 | gzip **210.46 kB** (JS 198.33 + CSS 12.13) |
 
 ## 목차
@@ -147,7 +147,7 @@ Zoner는 학습 중 웹캠 영상을 **브라우저 안에서만** 분석해 5�
 
 학습 영상은 민감한 데이터다. 프레임을 서버로 보내면 전송·보관 양쪽에서 책임이 생기고 지연도 붙는다.
 MediaPipe FaceLandmarker를 WASM+GPU로 브라우저에서 실행해 **영상 프레임이 기기 밖으로 나가지 않게** 했다.
-서버에 올라가는 건 5초마다 한 번씩 나오는 판정 결과(집중 여부와 사유)뿐이다.
+서버에 올라가는 건 5초마다 나온 판정을 종료할 때 요약한 결과와, 사용자가 저장을 고른 녹화 파일뿐이다.
 
 #### `looking_down`을 집중으로 집계한다 · [ADR-006](docs/adr/006-error-direction.md)
 
@@ -170,7 +170,7 @@ MediaPipe FaceLandmarker를 WASM+GPU로 브라우저에서 실행해 **영상 �
 모든 테이블과 스토리지 버킷에 RLS를 켜고 정책 17개를 `auth.uid() = user_id`로 걸었다.
 앱 코드에서 소유자 조건을 빠뜨려도 남의 데이터가 새지 않는다.
 
-#### Anthropic API 키는 클라이언트에 없다
+#### AI API 키는 클라이언트에 없다
 
 AI 기능은 전부 Supabase Edge Function을 거친다. 브라우저가 아는 건 Supabase anon 키뿐이고,
 그건 RLS로 보호된다. Edge Function은 클라이언트가 보낸 본문을 신뢰하지 않는다 —
@@ -194,7 +194,7 @@ AI 기능은 전부 Supabase Edge Function을 거친다. 브라우저가 아는 
 | **MediaPipe Tasks Vision** | 브라우저에서 WASM+GPU로 도는 얼굴 랜드마크 모델. 자체 학습 없이 랜드마크·블렌드셰이프·머리 회전 행렬을 한 번에 준다 |
 | **Supabase** | Auth·Postgres·Storage·Edge Functions를 한 곳에서 받는다. 개인 프로젝트에서 인증 서버를 직접 만들 이유가 없었다. RLS가 결정적이었다 |
 | **Edge Functions (Deno)** | API 키를 서버 쪽에 두기 위한 최소 백엔드. 별도 서버를 띄우지 않아도 된다 |
-| **Claude Haiku 4.5** | 조언 문단 생성·채팅 응답용. 응답 속도와 비용이 중요했고, 수치 계산은 어차피 앱이 하므로 상위 모델이 필요 없었다 |
+| **Groq (`gpt-oss-120b`)** | 조언 문단 생성·채팅 응답용. 처음에는 Claude Haiku 4.5를 썼는데, 크레딧이 떨어지면 기능이 멈춰서 무료 한도가 있는 쪽으로 바꿨다 ([ADR-007](docs/adr/007-groq-instead-of-claude.md)) |
 | **Jest + Testing Library** | CRA 번들 그대로. 순수 로직(`src/lib/`) 위주로 덮었다 |
 | **Vercel** | 푸시하면 재배포된다. SPA 폴백 rewrite와 보안 헤더 4종을 `vercel.json`에 뒀다. 빌드 명령의 `CI=false`는 대가를 알고 고른 값이다 ([ADR-005](docs/adr/005-ci-false-over-craco.md)) |
 
@@ -227,7 +227,7 @@ flowchart TB
         fn["Edge Functions<br/>ai-chat · report-insight"]
     end
 
-    anthropic["Anthropic API<br/>claude-haiku-4-5"]
+    groq["Groq API<br/>gpt-oss-120b"]
 
     wasm -. 최초 1회 로드 .-> mp
     model -. 최초 1회 로드 .-> mp
@@ -237,12 +237,12 @@ flowchart TB
     app -->|"영상 파일"| store
     app -->|"지표 + 프로필"| fn
     fn -->|"SERVICE_ROLE 키"| db
-    fn -->|"API 키는 여기에만"| anthropic
+    fn -->|"API 키는 여기에만"| groq
 ```
 
 읽는 순서에서 중요한 두 가지다.
 
-- **웹캠 프레임은 브라우저 경계를 넘지 않는다.** Supabase로 가는 건 판정 결과와, 사용자가 켰을 때의 녹화 파일이다.
+- **웹캠 프레임은 브라우저 경계를 넘지 않는다.** Supabase로 가는 건 판정 결과와, 사용자가 종료할 때 저장을 고른 녹화 파일이다.
 - **MediaPipe의 WASM 런타임과 모델 가중치는 외부 CDN에서 받는다.** 오프라인에서는 측정이 시작되지 않는다.
   개인 프로젝트라 CDN을 그대로 썼지만, 실서비스라면 자가 호스팅 대상이다.
 
@@ -274,13 +274,13 @@ DB 스키마가 필요하면 `supabase/migrations/`의 SQL 12개를 파일명 �
 
 <br />
 
-`/ai-chat`과 리포트 조언을 쓰려면 Edge Function 2개를 배포하고 `ANTHROPIC_API_KEY`를 설정해야 한다.
+`/ai-chat`과 리포트 조언을 쓰려면 Edge Function 2개를 배포하고 `GROQ_API_KEY`를 설정해야 한다.
 두 함수의 요청·응답 계약은 [`docs/API.md`](docs/API.md)에 있다.
 
 ```bash
 supabase functions deploy ai-chat
 supabase functions deploy report-insight
-supabase secrets set ANTHROPIC_API_KEY=<key>
+supabase secrets set GROQ_API_KEY=<key>
 ```
 
 </details>
@@ -318,7 +318,7 @@ npx react-scripts build                           # 프로덕션 빌드
 
 ```
 Test Suites: 23 passed, 23 total
-Tests:       281 passed, 281 total
+Tests:       284 passed, 284 total
 ```
 
 푸시와 PR마다 CI가 lint · 테스트 · 배포 빌드를 재현한다
@@ -438,7 +438,7 @@ src/
 | 문서 | 내용 |
 |---|---|
 | [`docs/adr/`](docs/adr/README.md) | 기술 의사결정 6건. 결과 칸에 **틀린 예측을 그대로** 적었다 |
-| [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | TS-001~024 전문. 증상·재현 조건·**실패한 시도**·근본 원인·검증 |
+| [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | TS-001~026 전문. 증상·재현 조건·**실패한 시도**·근본 원인·검증 |
 | [`docs/API.md`](docs/API.md) | Edge Functions 2개의 요청·응답 계약 |
 | [`docs/DATABASE.md`](docs/DATABASE.md) | 스키마·RLS 17정책·마이그레이션 순서 의존 |
 
@@ -463,7 +463,6 @@ src/
 - **CRA를 유지 중.** `react-scripts` 5.0.1은 유지보수가 멈춘 상태다. 이전 비용을 알면서 남겨 둔 부채다 ([ADR-003](docs/adr/003-keep-cra.md)).
 - **E2E 범위가 아직 좁다.** Playwright로 공개 라우트 렌더·가로 넘침, 보호 라우트의 로그인 리다이렉트, 404까지는 덮었지만
   (`e2e/`), 측정→저장→리포트로 이어지는 실제 흐름은 아직 덮지 않았다. 웹캠과 Supabase 쓰기가 끼어 있어 준비가 더 필요하다.
-- **1분 넘게 일시정지하면** 리포트 그래프 x축 라벨이 건너뛴다. 고칠 범위가 다른 파일로 번져 미뤄 뒀다.
 
 ---
 

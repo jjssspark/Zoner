@@ -1,7 +1,7 @@
 # API 계약 — Edge Functions
 
 Zoner의 서버 코드는 Supabase Edge Function 2개가 전부다.
-**둘 다 존재 이유가 같다 — Anthropic API 키를 브라우저에 두지 않기 위해서.**
+**둘 다 존재 이유가 같다 — AI API 키를 브라우저에 두지 않기 위해서.**
 
 | 함수 | 하는 일 | 응답 형태 |
 |---|---|---|
@@ -49,21 +49,30 @@ Access-Control-Allow-Headers: authorization, x-client-info, apikey, content-type
 
 | 이름 | 용도 |
 |---|---|
-| `ANTHROPIC_API_KEY` | Anthropic Messages API 호출 |
+| `GROQ_API_KEY` | Groq Chat Completions API 호출 |
 | `SUPABASE_URL` | 함수 내부 DB 접근 |
 | `SUPABASE_SERVICE_ROLE_KEY` | 〃 (RLS 우회) |
 
-`ANTHROPIC_API_KEY`는 `supabase secrets set`으로 등록한다. 이름을 한 글자 틀려
+`GROQ_API_KEY`는 `supabase secrets set`으로 등록한다. Claude를 쓰던 때 이름을 한 글자 틀려
 (`ANTROPIC_API_KEY`) 채팅이 항상 502를 내던 적이 있다 (TROUBLESHOOTING.md TS-004).
 
 ### 모델
 
-두 함수 모두 `claude-haiku-4-5-20251001`, `anthropic-version: 2023-06-01`을 쓴다.
+두 함수 모두 `supabase/functions/_shared/groq.ts`로 Groq의 `openai/gpt-oss-120b`를 부른다.
+Claude에서 바꾼 이유는 [ADR-007](adr/007-groq-instead-of-claude.md)에 있다.
 
 | | `ai-chat` | `report-insight` |
 |---|---|---|
-| `max_tokens` | 1024 | 700 |
+| `max_completion_tokens` | 2048 | 1500 |
 | `stream` | `true` | `false` |
+| 시간 제한 | 60초 | 30초 |
+
+이 모델은 답하기 전에 속으로 생각한다. `reasoning_effort: low`로 짧게 시키고
+`include_reasoning: false`로 그 내용은 받지 않는다. 생각하는 양까지 들어가도록 토큰을 넉넉히 잡았다.
+
+**Groq 한도는 모든 사용자가 나눠 쓴다.** 분당 10번, 하루 100번, 분당 8천 토큰이다 (2026-12 문서 기준).
+걸리면 `503`과 안내 문구를 준다. `429`는 화면이 "내 하루 한도 초과"로 읽고 입력창을 잠그기 때문에 쓰지 않는다.
+거절 이유는 함수 로그에 `Groq 거절 <상태 코드>: <이유>`로 남는다.
 
 상위 모델을 쓰지 않았다. **수치 계산은 앱이 하고 모델은 문장만 쓰기 때문**에
 추론 난도가 낮고, 응답 속도와 비용이 더 중요했다.
@@ -137,7 +146,8 @@ data: [DONE]
 | `404` | 대화가 없거나 **남의 대화** | `대화를 찾을 수 없습니다.` |
 | `429` | 오늘 메시지 30건 도달 (`ai_usage`) | `오늘 사용 가능한 메시지 횟수를 다 썼어요…` |
 | `500` | DB 조회·삽입 실패, 예상 못 한 예외 | `요청을 처리하지 못했습니다.` |
-| `502` | Anthropic 호출 실패 | `AI 응답을 받지 못했습니다.` |
+| `502` | Groq 호출 실패, 시간 초과 | `AI 응답을 받지 못했습니다.` |
+| `503` | 서비스 전체 AI 한도에 걸림 | `지금 AI 요청이 몰려 있어요…` / `오늘 서비스에서 쓸 수 있는 AI 사용량이 다 찼어요…` |
 
 **404가 두 경우를 같은 응답으로 덮는 것은 의도다.** "없는 대화"와 "남의 대화"를
 다르게 응답하면 UUID를 넣어 보는 것만으로 대화의 존재 여부를 알아낼 수 있다.
@@ -149,6 +159,7 @@ data: [DONE]
 | `429` | `error.isDailyLimit` | 입력창을 잠그고 안내 |
 | `401` | `error.isUnauthorized` | 재로그인 유도 |
 | `400` · `404` | `error.isConversationGone` | 대화 목록 갱신 유도 |
+| `503` | 없음 | 서버가 준 문구와 다시 시도 버튼. 입력창은 안 잠근다 |
 
 ### 처리 순서
 
@@ -160,8 +171,8 @@ data: [DONE]
 5. 대화의 기존 메시지 수 세기  ← user 메시지 삽입 "전"이어야 한다
 6. user 메시지 저장
 7. conversations.updated_at 갱신 (+ 첫 메시지면 title)
-8. 최근 20건 로드 → 선두 assistant 행 절삭
-9. Anthropic 스트리밍 호출                        → 502
+8. 최근 20건 로드 → 4000자까지만 남김 → 선두 assistant 행 절삭
+9. Groq 스트리밍 호출                             → 502 / 503
 10. SSE 중계, 완료 후 assistant 메시지 저장
 ```
 
@@ -170,8 +181,9 @@ data: [DONE]
 **5번은 6번보다 먼저여야 한다.** 제목 자동 생성 여부를 "이 대화의 첫 메시지인가"로
 판단하는데, 방금 넣은 메시지를 세면 항상 1이 나와 영원히 첫 메시지가 아니게 된다.
 
-**8번의 선두 절삭이 필요하다.** Anthropic Messages API는 첫 메시지가 `user`여야 한다.
-최근 20건 윈도우가 `assistant` 행에서 시작하는 경우가 생기므로 앞에서부터 잘라낸다.
+**8번의 선두 절삭이 필요하다.** 잘린 앞부분이 `assistant` 행에서 시작하면
+어떤 질문의 답인지 알 수 없어서 앞에서부터 잘라낸다. 4000자 제한은 분당 8천 토큰 한도 때문이다.
+방금 보낸 질문은 길이와 상관없이 항상 들어간다.
 
 **7번의 실패는 답변을 막지 않는다.** 제목·정렬 갱신이 실패해도 메시지는 이미 저장됐고,
 사용자에게 필요한 것은 답변이다. 로그만 남기고 진행한다.
@@ -202,6 +214,7 @@ data: [DONE]
 [TROUBLESHOOTING TS-023](TROUBLESHOOTING.md)에 있다.
 
 **차감은 모델을 부르기 전에 한다.** 스트림이 시작되지도 못한 실패(`502`)는 환불한다.
+차감한 뒤에 난 DB 오류(`500`)도 환불한다.
 스트림 도중에 끊긴 경우는 환불하지 않는다 — 모델은 이미 돌았다.
 
 ### 제목 자동 생성
@@ -309,7 +322,8 @@ data: [DONE]
 | `401` | JWT 없음·만료·검증 실패 | `인증이 필요합니다.` |
 | `429` | 오늘 조언 생성 20건 도달 | `오늘 사용 가능한 조언 생성 횟수를 다 썼어요…` |
 | `500` | 사용량 차감 실패, 예상 못 한 예외 | `조언을 만들지 못했습니다.` |
-| `502` | Anthropic 호출 실패 | `조언을 만들지 못했습니다.` |
+| `502` | Groq 호출 실패, 시간 초과, 빈 답 | `조언을 만들지 못했습니다.` |
+| `503` | 서비스 전체 AI 한도에 걸림 | `ai-chat`과 같은 문구 |
 
 **실패해도 리포트는 죽지 않는다.** 클라이언트는 조언 섹션만 접고 나머지 지표는 그대로 보여준다.
 AI는 리포트의 부가 요소이지 전제가 아니다.
@@ -318,7 +332,7 @@ AI는 리포트의 부가 요소이지 전제가 아니다.
 
 사용자당 **하루 20건**(KST 기준). 세션 하나당 한 번 부르는 기능이라 정상 사용자는
 여기에 닿지 않는다. 막는 대상은 반복 호출이다 — 이 함수에는 제한이 아예 없어서
-로그인만 하면 Anthropic API를 무한정 태울 수 있었다.
+로그인만 하면 AI API를 무한정 부를 수 있었다.
 
 **한도 확인과 증가를 한 문장 안에서 한다.**
 
@@ -344,8 +358,8 @@ select consume_ai_quota(p_user_id, 'report', 20);  -- 한도 초과면 NULL
 | 1. JWT 검증 | `401` · 차감 없음 |
 | 2. 본문 검증 | `400` · 차감 없음 (잘못된 요청이 한도를 깎지 않는다) |
 | 3. 사용량 차감 | `429` 한도 초과 / `500` DB 실패 |
-| 4. Anthropic 호출 | `502` · **환불** |
-| 5. 응답 파싱 | `500` · 환불 없음 (모델은 이미 썼다) |
+| 4. Groq 호출 | `502` / `503` · **환불** |
+| 5. 응답 파싱 | `500`, 빈 답이면 `502` · 환불 없음 (모델은 이미 썼다) |
 
 ### 모델 출력 파싱
 
@@ -400,7 +414,13 @@ select consume_ai_quota(p_user_id, 'report', 20);  -- 한도 초과면 NULL
 ```bash
 supabase functions deploy ai-chat
 supabase functions deploy report-insight
-supabase secrets set ANTHROPIC_API_KEY=<key>
+supabase secrets set GROQ_API_KEY=<key>
+```
+
+배포 전에 함수 테스트를 돌린다. Supabase와 Groq는 가짜 응답이다.
+
+```bash
+deno test --no-lock --allow-env --allow-net --allow-read supabase/functions/tests/
 ```
 
 `SUPABASE_URL`과 `SUPABASE_SERVICE_ROLE_KEY`는 Supabase가 자동으로 주입한다.
