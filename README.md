@@ -11,8 +11,8 @@
 
 [![Live](https://img.shields.io/badge/Live-zoner--one.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://zoner-one.vercel.app)
 [![Demo](https://img.shields.io/badge/Demo-YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/JEL13w3MUCg)
-[![ADR](https://img.shields.io/badge/ADR-6-3ECF8E?style=for-the-badge)](docs/adr/README.md)
-[![Troubleshooting](https://img.shields.io/badge/Troubleshooting-24-F59E0B?style=for-the-badge)](docs/TROUBLESHOOTING.md)
+[![ADR](https://img.shields.io/badge/ADR-7-3ECF8E?style=for-the-badge)](docs/adr/README.md)
+[![Troubleshooting](https://img.shields.io/badge/Troubleshooting-27-F59E0B?style=for-the-badge)](docs/TROUBLESHOOTING.md)
 
 <br />
 
@@ -23,7 +23,7 @@
 ![Vercel](https://img.shields.io/badge/Vercel-deployed-000000?logo=vercel&logoColor=white)
 [![CI](https://github.com/jjssspark/Zoner/actions/workflows/ci.yml/badge.svg)](https://github.com/jjssspark/Zoner/actions/workflows/ci.yml)
 ![Tests](https://img.shields.io/badge/tests-284%20passed-4C9A2A)
-![E2E](https://img.shields.io/badge/e2e-36%20passed-2EAD33)
+![E2E](https://img.shields.io/badge/e2e-40%20passed-2EAD33)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
@@ -35,7 +35,7 @@ Zoner는 학습 중 웹캠 영상을 **브라우저 안에서만** 분석해 5�
 끝나면 언제 무너졌는지·무엇이 방해했는지를 수치로 돌려준다.
 
 > 2인팀 캡스톤 산출물을 이어받아, 남은 기능과 고도화를 혼자 진행했다.
-> 이 저장소의 커밋 184개는 2026-08-04 ~ 08-18 구간이다.
+> 2026년 8월에 만들었고, 11월과 12월에 속도, 권한, AI 부분을 보완했다.
 
 ![데모](output/demo.gif)
 
