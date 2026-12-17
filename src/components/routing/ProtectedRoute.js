@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import supabase from '../../lib/supabaseClient';
 import Skeleton from '../ui/Skeleton';
+import UnsavedSessionPrompt from '../session/UnsavedSessionPrompt';
 import { AuthContext } from './AuthContext';
 import './ProtectedRoute.css';
 
@@ -69,7 +70,12 @@ export function ProtectedRoute({ children }) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  return <AuthContext.Provider value={{ user }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user }}>
+      {children}
+      <UnsavedSessionPrompt userId={user.id} />
+    </AuthContext.Provider>
+  );
 }
 
 export default ProtectedRoute;
