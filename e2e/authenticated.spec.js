@@ -17,6 +17,17 @@ const PROTECTED = [
   `/trashread?session=${SESSION_ID}`,
 ];
 
+// 가짜 서버가 준 값이 실제로 보여야 한다. "비어 있지 않다"만 보면 오류 화면도 통과한다 (TS-027).
+const EXPECTED_TEXT = {
+  '/mypage': '최근 3회 평균',
+  '/ai-chat': 'e2e 대화',
+  '/trash': '64%',
+  '/start-learning': '학습 시작',
+  '/save': '78%',
+  '/read': '종합 집중도',
+  '/trashread': '64%',
+};
+
 test.describe('로그인 상태', () => {
   test.beforeEach(async ({ context }) => {
     await signIn(context);
@@ -30,7 +41,7 @@ test.describe('로그인 상태', () => {
 
       const pathname = path.split('?')[0];
       expect(new URL(page.url()).pathname, `${path}에서 로그인으로 튕겼다`).toBe(pathname);
-      await expect(page.locator('#root')).not.toBeEmpty();
+      await expect(page.getByText(EXPECTED_TEXT[pathname]).first()).toBeVisible();
 
       const { scrollWidth, clientWidth } = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,
