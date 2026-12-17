@@ -16,6 +16,8 @@ import Pricing from './features/marketing/Pricing';
 import FAQ from './features/marketing/FAQ';
 import NotFound from './features/marketing/NotFound';
 import Login from './features/auth/Login';
+import ForgotPassword from './features/auth/ForgotPassword';
+import ResetPassword from './features/auth/ResetPassword';
 import Mypage from './features/profile/Mypage';
 import StartLearning from './features/learning/StartLearning';
 import Save from './features/records/Save';
@@ -61,6 +63,8 @@ function App() {
           <Route path="/faq" element={<FAQ />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<SignUp />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
 
           {/* 로그인 필요 */}
           <Route path="/mypage" element={protect(<Mypage />)} />

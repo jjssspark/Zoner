@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import NavBar from '../../components/layout/NavBar';
 import SignUp from './SignUp';
 import supabase from '../../lib/supabaseClient';
@@ -96,6 +96,11 @@ export const Login = () => {
             >
               회원가입하기
             </button>
+          </p>
+          <p className="login-card__signup">
+            <Link className="login-card__signup-link" to="/forgot-password">
+              비밀번호를 잊으셨나요?
+            </Link>
           </p>
         </form>
       </main>
