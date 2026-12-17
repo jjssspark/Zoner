@@ -51,6 +51,11 @@ export async function sendChatMessage({ supabaseUrl, accessToken, content, conve
       error.isConversationGone = true;
       throw error;
     }
+    // 서비스 전체 AI 한도에 걸린 경우. 내 하루 한도(429)와 달리 입력창은 잠그지 않는다.
+    if (response.status === 503) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || '답변을 받지 못했어요.');
+    }
     throw new Error('답변을 받지 못했어요.');
   }
 

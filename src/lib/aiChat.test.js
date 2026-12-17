@@ -144,6 +144,24 @@ describe('sendChatMessage', () => {
     expect(caughtError.isDailyLimit).toBe(true);
   });
 
+  test('503 응답이면 서버 안내를 보여주고 입력창은 잠그지 않는다', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      json: () => Promise.resolve({ error: '잠시 뒤에 다시 시도해주세요.' }),
+    });
+
+    const error = await sendChatMessage({
+      supabaseUrl: 'https://example.supabase.co',
+      accessToken: 'token123',
+      content: '안녕',
+      onDelta: () => {},
+    }).catch((caught) => caught);
+
+    expect(error.message).toBe('잠시 뒤에 다시 시도해주세요.');
+    expect(error.isDailyLimit).toBeUndefined();
+  });
+
   test('그 외 오류 응답이면 일반 오류 메시지로 reject한다', async () => {
     const response = { ok: false, status: 502, json: () => Promise.resolve({}) };
     global.fetch = jest.fn().mockResolvedValue(response);
