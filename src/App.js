@@ -20,6 +20,7 @@ import ForgotPassword from './features/auth/ForgotPassword';
 import ResetPassword from './features/auth/ResetPassword';
 import Mypage from './features/profile/Mypage';
 import StartLearning from './features/learning/StartLearning';
+import AccuracyCheck from './features/learning/AccuracyCheck';
 import Save from './features/records/Save';
 import Read from './features/records/Read';
 import Trash from './features/records/Trash';
@@ -69,6 +70,7 @@ function App() {
           {/* 로그인 필요 */}
           <Route path="/mypage" element={protect(<Mypage />)} />
           <Route path="/start-learning" element={protect(<StartLearning />)} />
+          <Route path="/accuracy-check" element={protect(<AccuracyCheck />)} />
           <Route path="/save" element={protect(<Save />)} />
           <Route path="/read" element={protect(<Read />)} />
           <Route path="/trash" element={protect(<Trash />)} />
