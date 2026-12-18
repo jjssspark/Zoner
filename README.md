@@ -60,7 +60,7 @@ Zoner는 학습 중 웹캠 영상을 **브라우저 안에서만** 분석해 5�
 | 리포트 | 파생 지표 **9종** + AI 조언 문단 (수치는 앱이 계산) |
 | 권한 | **RLS 정책 17개** — 앱 코드가 아니라 DB가 막는다 |
 | 영상 | 프레임은 브라우저 밖으로 안 나감. 녹화 파일은 종료할 때 저장을 고른 경우에만 올라감 |
-| 테스트 | 단위 **295개** / 25 스위트 · E2E **49개** · 서버 함수 **23개** 전부 통과 |
+| 테스트 | 단위 **295개** / 25 스위트 · E2E **49개** · 서버 함수 **26개** 전부 통과 |
 | 문서 | ADR **7건** · 트러블슈팅 **27건** · API · DB 명세 |
 | 번들 | gzip **211.38 kB** (JS 199.30 + CSS 12.08) |
 
@@ -224,7 +224,7 @@ flowchart TB
         auth["Auth"]
         db[("Postgres + RLS<br/>profiles · study_sessions<br/>chat_messages · conversations")]
         store[("Storage<br/>session-videos 버킷")]
-        fn["Edge Functions<br/>ai-chat · report-insight · delete-account"]
+        fn["Edge Functions<br/>ai-chat · report-insight · delete-account · purge-trash"]
     end
 
     groq["Groq API<br/>gpt-oss-120b"]
@@ -281,6 +281,7 @@ DB 스키마가 필요하면 `supabase/migrations/`의 SQL 14개를 파일명 �
 supabase functions deploy ai-chat
 supabase functions deploy report-insight
 supabase functions deploy delete-account
+supabase functions deploy purge-trash --no-verify-jwt
 supabase secrets set GROQ_API_KEY=<key>
 ```
 

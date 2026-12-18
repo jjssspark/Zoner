@@ -1,13 +1,14 @@
 # API 계약 — Edge Functions
 
-Zoner의 서버 코드는 Supabase Edge Function 3개가 전부다.
-**셋 다 브라우저에 두면 안 되는 키를 쓴다.** 앞의 둘은 AI API 키, `delete-account`는 계정을 지우는 관리자 키다.
+Zoner의 서버 코드는 Supabase Edge Function 4개가 전부다.
+**넷 다 브라우저에 두면 안 되는 키를 쓴다.** 앞의 둘은 AI API 키, 나머지 둘은 데이터를 지우는 관리자 키다.
 
 | 함수 | 하는 일 | 응답 형태 |
 |---|---|---|
 | `ai-chat` | AI 튜터 채팅. 메시지 저장 + 모델 응답 스트리밍 | SSE (`text/event-stream`) |
 | `report-insight` | 세션 리포트의 조언 문단 생성 | JSON |
 | `delete-account` | 로그인한 본인의 영상과 계정 삭제 | JSON |
+| `purge-trash` | 휴지통에 넣고 30일 지난 기록과 영상 삭제. 하루 한 번 | JSON |
 
 베이스 URL은 `{SUPABASE_URL}/functions/v1/`이다. `SUPABASE_URL`은
 `REACT_APP_SUPABASE_URL` 환경변수로 주입되고, 저장소에 값이 들어 있지 않다.
@@ -429,12 +430,31 @@ select consume_ai_quota(p_user_id, 'report', 20);  -- 한도 초과면 NULL
 
 ---
 
+## POST /functions/v1/purge-trash
+
+GitHub Actions(`.github/workflows/purge-trash.yml`)가 매일 한국 시간 새벽 3시에 부른다.
+사람이 부르는 함수가 아니라서 로그인 대신 `x-purge-secret` 헤더로 확인한다.
+그래서 배포할 때 `--no-verify-jwt`를 붙인다. 비밀값은 Supabase Secret과 GitHub Secret에 같은 값으로 넣는다.
+
+| 상태 | 언제 | 본문 |
+|---|---|---|
+| `200` | 정리함 | `{"sessions": 지운 기록 수, "videos": 지운 영상 수}` |
+| `401` | 비밀값이 없거나 틀림 | `{"error": "인증이 필요합니다."}` |
+| `405` | POST가 아님 | `{"error": "잘못된 요청입니다."}` |
+| `500` | 조회나 삭제 실패 | `{"error": "정리하지 못했습니다."}` |
+
+한 번에 500개까지 지운다. 남은 건 다음 날 지운다.
+영상 삭제가 실패하면 기록도 지우지 않는다. 기록이 먼저 없어지면 어떤 영상이 남았는지 알 수 없다.
+
+---
+
 ## 로컬에서 배포하기
 
 ```bash
 supabase functions deploy ai-chat
 supabase functions deploy report-insight
 supabase functions deploy delete-account
+supabase functions deploy purge-trash --no-verify-jwt
 supabase secrets set GROQ_API_KEY=<key>
 ```
 
