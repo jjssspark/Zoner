@@ -7,6 +7,7 @@ import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 Deno.env.set('SUPABASE_URL', 'https://test.supabase.co');
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'service-key');
 Deno.env.set('GROQ_API_KEY', 'groq-test-key');
+Deno.env.set('PURGE_SECRET', 'purge-test-secret');
 
 const USER_ID = '00000000-0000-4000-8000-000000000001';
 const CONVERSATION_ID = '00000000-0000-4000-8000-000000000002';
@@ -24,6 +25,9 @@ let logs: string[] = [];
 let videoFiles: string[] = [];
 let canRemoveVideos = true;
 let deletedUsers: string[] = [];
+let trashRows: { id: string; video_path: string | null }[] = [];
+let trashQueries: string[] = [];
+let deletedSessionQueries: string[] = [];
 
 const json = (body: unknown, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), {
@@ -67,6 +71,15 @@ globalThis.fetch = async (input: any, init?: any) => {
     rpcCalls.push(pathname.split('/').pop()!);
     return json(1);
   }
+  if (pathname === '/rest/v1/study_sessions') {
+    const query = decodeURIComponent(new URL(req.url).search);
+    if (req.method === 'DELETE') {
+      deletedSessionQueries.push(query);
+      return new Response(null, { status: 204 });
+    }
+    trashQueries.push(query);
+    return json(trashRows);
+  }
   if (pathname === '/rest/v1/conversations') {
     return req.method === 'GET'
       ? json([{ id: CONVERSATION_ID, user_id: USER_ID }])
@@ -89,7 +102,8 @@ console.error = (...args: unknown[]) =>
 await import('../ai-chat/index.ts');
 await import('../report-insight/index.ts');
 await import('../delete-account/index.ts');
-const [chat, report, deleteAccount] = handlers;
+await import('../purge-trash/index.ts');
+const [chat, report, deleteAccount, purgeTrash] = handlers;
 
 const post = (body: unknown) =>
   new Request('https://fn.test', {
@@ -121,6 +135,9 @@ function test(name: string, run: () => Promise<void>) {
       videoFiles = [];
       canRemoveVideos = true;
       deletedUsers = [];
+      trashRows = [];
+      trashQueries = [];
+      deletedSessionQueries = [];
       groq = () => sse(delta('답'), '[DONE]');
       await run();
     },
@@ -345,4 +362,51 @@ test('탈퇴: 로그인 확인이 안 되면 아무것도 지우지 않는다', 
   );
   assertEquals(res.status, 401);
   assertEquals(deletedUsers, []);
+});
+
+const purge = (secret?: string) =>
+  purgeTrash(
+    new Request('https://fn.test', {
+      method: 'POST',
+      headers: secret === undefined ? {} : { 'x-purge-secret': secret },
+    })
+  );
+
+test('휴지통 정리: 30일 지난 기록만 찾아 영상과 기록을 지운다', async () => {
+  videoFiles = [`${USER_ID}/a.webm`, `${USER_ID}/keep.webm`];
+  trashRows = [
+    { id: 's1', video_path: `${USER_ID}/a.webm` },
+    { id: 's2', video_path: null },
+  ];
+  const before = Date.now();
+  const res = await purge('purge-test-secret');
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { sessions: 2, videos: 1 });
+  assertEquals(videoFiles, [`${USER_ID}/keep.webm`]);
+
+  const cutoff = Date.parse(trashQueries[0].match(/deleted_at=lt\.([^&]+)/)![1]);
+  const days = (before - cutoff) / 86_400_000;
+  assert(days > 29.99 && days < 30.01, `기준이 ${days}일 전`);
+  assertStringIncludes(trashQueries[0], 'deleted_at=not.is.null');
+  assertStringIncludes(deletedSessionQueries[0], 'id=in.(s1,s2)');
+  // 그 사이에 되살린 기록은 지우지 않게 조건을 다시 건다.
+  assertStringIncludes(deletedSessionQueries[0], 'deleted_at=not.is.null');
+});
+
+test('휴지통 정리: 영상을 못 지우면 기록도 남긴다', async () => {
+  videoFiles = [`${USER_ID}/a.webm`];
+  trashRows = [{ id: 's1', video_path: `${USER_ID}/a.webm` }];
+  canRemoveVideos = false;
+  const res = await purge('purge-test-secret');
+  assertEquals(res.status, 500);
+  assertEquals(deletedSessionQueries, []);
+});
+
+test('휴지통 정리: 비밀값이 없거나 틀리면 아무것도 하지 않는다', async () => {
+  trashRows = [{ id: 's1', video_path: null }];
+  for (const secret of [undefined, '', 'wrong', 'purge-test-secreT']) {
+    assertEquals((await purge(secret)).status, 401);
+  }
+  assertEquals(trashQueries, []);
+  assertEquals(deletedSessionQueries, []);
 });

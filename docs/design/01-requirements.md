@@ -76,7 +76,7 @@ PC나 노트북 앞에서 혼자 공부하는 사람. 요금제 화면에는 자
 | F-23 | 그래프나 알림을 누르면 영상의 그 장면으로 간다 | 부가 | `Read.js`의 `seekTo()` |
 | F-24 | 리포트를 PDF로 저장한다 | 부가 | 브라우저 인쇄 기능 |
 | F-25 | 지난 기록을 목록으로 본다 | 필수 | `features/records/Save.js` |
-| F-26 | 지운 기록은 휴지통에서 되살리거나 완전히 지운다 | 부가 | `lib/trash.js` |
+| F-26 | 지운 기록은 휴지통에서 되살리거나 완전히 지운다. 30일이 지나면 자동으로 지워진다 | 부가 | `lib/trash.js`, `supabase/functions/purge-trash` |
 | F-27 | 세션이 3개 이상 쌓이면 학습 성향을 보여준다 | 부가 | `lib/learningProfile.js` |
 
 ### AI
