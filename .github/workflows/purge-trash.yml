@@ -1,0 +1,26 @@
+# 휴지통에 넣고 30일이 지난 기록과 영상을 하루에 한 번 지운다.
+# 화면은 로그인한 사람의 것만 정리해서, 다시 안 들어오는 사람의 기록이 계속 남았다 (U-09).
+#
+# GitHub는 저장소에 60일 동안 활동이 없으면 예약 실행을 멈춘다.
+# 그러면 Actions 화면에서 다시 켜야 한다.
+
+name: 휴지통 정리
+
+on:
+  schedule:
+    - cron: '0 18 * * *' # 한국 시간 새벽 3시
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 정리 함수 부르기
+        env:
+          FUNCTION_URL: ${{ secrets.PURGE_FUNCTION_URL }}
+          PURGE_SECRET: ${{ secrets.PURGE_SECRET }}
+        run: |
+          curl -fsS --max-time 120 -X POST "$FUNCTION_URL" -H "x-purge-secret: $PURGE_SECRET"
