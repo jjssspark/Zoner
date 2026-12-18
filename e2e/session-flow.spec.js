@@ -128,6 +128,22 @@ test('측정 중에 탭이 꺼지면 다음에 들어왔을 때 묻고 저장한
   await expect(next.getByText(RECOVER_TITLE)).toHaveCount(0);
 });
 
+test('측정 중에 브라우저 뒤로가기로 나가도 다음 화면에서 묻고 저장한다', async ({ page }) => {
+  test.setTimeout(120_000);
+  const server = await fakeServer(page);
+  await page.goto('/mypage');
+  await expect(page.getByText('빠른 실행')).toBeVisible();
+  await measureOneTick(page);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/mypage/);
+  await expect(page.getByText(RECOVER_TITLE)).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: '저장하기' }).click();
+  await expect(page.getByText(RECOVER_TITLE)).toHaveCount(0);
+  expect(server.requests).toEqual(['기록 저장']);
+  expect(server.row.user_id).toBe(USER_ID);
+});
+
 test('저장 안 된 기록을 버리면 저장하지 않고 다시 묻지 않는다', async ({ page, context }) => {
   test.setTimeout(120_000);
   await measureOneTick(page);
