@@ -220,3 +220,31 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.accuracy__poses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  border: none;
+  padding: 0;
+  margin: 0 0 var(--space-4);
+}
+
+.accuracy__poses legend {
+  width: 100%;
+  padding: 0;
+}
+
+.accuracy__pose {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.accuracy__start:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

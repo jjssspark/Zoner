@@ -61,6 +61,28 @@ function isGazeDown(result, thresholds) {
   return (left + right) / 2 > thresholds.eyeLookDownThreshold;
 }
 
+const round1 = (value) => (value === null ? null : Math.round(value * 10) / 10);
+const round2 = (value) => (value === null ? null : Math.round(value * 100) / 100);
+const average = (a, b) => (a === null || b === null ? null : (a + b) / 2);
+
+/**
+ * 판정에 쓰인 원래 값. 정확도 측정에서 틀린 판정의 원인을 보려고 남긴다.
+ */
+export function readTickMetrics(result) {
+  const hasFace = Boolean(result.faceLandmarks && result.faceLandmarks.length > 0);
+  const matrix = result.facialTransformationMatrixes?.[0];
+  const angles = hasFace && matrix ? computeYawPitchDegrees(matrix.data) : null;
+  const score = (name) => getBlendshapeScore(result, name);
+  return {
+    hasFace,
+    yaw: angles ? round1(angles.yaw) : null,
+    pitch: angles ? round1(angles.pitch) : null,
+    eyeBlink: round2(average(score('eyeBlinkLeft'), score('eyeBlinkRight'))),
+    eyeLookDown: round2(average(score('eyeLookDownLeft'), score('eyeLookDownRight'))),
+    eyeLookUp: round2(average(score('eyeLookUpLeft'), score('eyeLookUpRight'))),
+  };
+}
+
 function computeTickReason(result, wasEyesClosed, thresholds) {
   const { faceLandmarks, facialTransformationMatrixes } = result;
 
@@ -258,6 +280,7 @@ export function createFocusTracker({
   faceLandmarker,
   intervalMs = THRESHOLDS.intervalMs,
   onTick,
+  withMetrics = false,
 }) {
   let wasEyesClosed = false;
 
@@ -265,7 +288,9 @@ export function createFocusTracker({
     const result = faceLandmarker.detectForVideo(videoEl, performance.now());
     const { focused, reason } = computeTickFocused(result, wasEyesClosed);
     wasEyesClosed = isEyesClosed(result);
-    onTick({ timestampMs: Date.now(), focused, reason });
+    const tick = { timestampMs: Date.now(), focused, reason };
+    // 측정 화면의 저장 데이터는 늘리지 않는다. 정확도 측정에서만 원래 값을 붙인다.
+    onTick(withMetrics ? { ...tick, metrics: readTickMetrics(result) } : tick);
   }, intervalMs);
 
   return {

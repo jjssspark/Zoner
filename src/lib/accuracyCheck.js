@@ -52,17 +52,31 @@ export function summarizeAccuracy(rows) {
 }
 
 const csvCell = (value) => {
+  // 숫자는 그대로 둔다. 음수 각도에 '를 붙이면 엑셀에서 계산을 못 한다.
+  if (typeof value === 'number') return String(value);
   const text = String(value ?? '');
   // 엑셀이 =, +, -, @로 시작하는 칸을 수식으로 실행하지 않게 막는다.
   const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
   return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
+const metricCells = (metrics) => {
+  if (!metrics) return ['', '', '', '', '', ''];
+  return [
+    metrics.hasFace ? 'O' : 'X',
+    metrics.yaw, metrics.pitch, metrics.eyeBlink, metrics.eyeLookDown, metrics.eyeLookUp,
+  ];
+};
+
 /**
  * 측정표 기록 시트의 칸 순서: 번호, 사람, 조건, 실제 자세, 앱 판정, 맞음, 메모
+ * 그 뒤에 판정에 쓰인 원래 값을 붙인다. 틀린 판정의 원인을 보려는 것이다.
  */
 export function buildAccuracyCsv(rows, labels) {
-  const header = ['번호', '사람', '조건', '실제 자세', '앱 판정', '맞음', '메모'];
+  const header = [
+    '번호', '사람', '조건', '실제 자세', '앱 판정', '맞음', '메모',
+    '얼굴', '좌우 각도', '위아래 각도', '눈 감김 값', '아래 시선 값', '위 시선 값',
+  ];
   const lines = rows.map((row, index) =>
     [
       index + 1,
@@ -72,6 +86,7 @@ export function buildAccuracyCsv(rows, labels) {
       labels[row.actual] ?? row.actual,
       row.expected === row.actual ? 'O' : 'X',
       `${row.tick}번째 판정`,
+      ...metricCells(row.metrics),
     ].map(csvCell)
   );
   // 앞의 BOM이 없으면 엑셀이 한글을 깨뜨린다.

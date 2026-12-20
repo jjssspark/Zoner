@@ -12,6 +12,9 @@ test('정확도 측정 화면은 준비되면 시작할 수 있다', async ({ pa
   await expect(page.getByRole('button', { name: /측정 시작/ })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByLabel('조건')).toHaveValue('밝은 방');
   await expect(page.getByRole('button', { name: '엑셀용 파일 받기' })).toBeDisabled();
+
+  await page.getByRole('checkbox', { name: '집중' }).uncheck();
+  await expect(page.getByRole('button', { name: '측정 시작 (약 2분 55초)' })).toBeVisible();
 });
 
 test('모아 둔 결과로 비율을 보여주고 측정표 칸 순서대로 내려받는다', async ({ page }) => {

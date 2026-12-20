@@ -22,7 +22,7 @@
 ![Groq](https://img.shields.io/badge/Groq-gpt--oss--120b-F55036)
 ![Vercel](https://img.shields.io/badge/Vercel-deployed-000000?logo=vercel&logoColor=white)
 [![CI](https://github.com/jjssspark/Zoner/actions/workflows/ci.yml/badge.svg)](https://github.com/jjssspark/Zoner/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-301%20passed-4C9A2A)
+![Tests](https://img.shields.io/badge/tests-306%20passed-4C9A2A)
 ![E2E](https://img.shields.io/badge/e2e-42%20passed-2EAD33)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -60,7 +60,7 @@ Zoner는 학습 중 웹캠 영상을 **브라우저 안에서만** 분석해 5�
 | 리포트 | 파생 지표 **9종** + AI 조언 문단 (수치는 앱이 계산) |
 | 권한 | **RLS 정책 17개** — 앱 코드가 아니라 DB가 막는다 |
 | 영상 | 프레임은 브라우저 밖으로 안 나감. 녹화 파일은 종료할 때 저장을 고른 경우에만 올라감 |
-| 테스트 | 단위 **301개** / 26 스위트 · E2E **51개** · 서버 함수 **26개** 전부 통과 |
+| 테스트 | 단위 **306개** / 26 스위트 · E2E **51개** · 서버 함수 **26개** 전부 통과 |
 | 문서 | ADR **7건** · 트러블슈팅 **27건** · API · DB 명세 |
 | 번들 | gzip **211.38 kB** (JS 199.30 + CSS 12.08) |
 
@@ -320,7 +320,7 @@ npx react-scripts build                           # 프로덕션 빌드
 
 ```
 Test Suites: 24 passed, 24 total
-Tests:       301 passed, 301 total
+Tests:       306 passed, 306 total
 ```
 
 푸시와 PR마다 CI가 lint · 테스트 · 배포 빌드를 재현한다
