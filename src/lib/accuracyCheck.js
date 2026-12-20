@@ -4,16 +4,17 @@ import { FOCUSED_REASONS, REASON } from './focusTracker';
 
 // 판정은 5초에 한 번이라 30초면 6번이다. 측정표의 "자세 하나에 판정 6번"과 맞춘다.
 export const TICKS_PER_POSE = 6;
-// 자세를 잡을 시간. 이 동안의 판정은 기록하지 않는다.
-export const PREPARE_SECONDS = 5;
+// 안내 음성을 듣고 자세를 잡을 시간. 이 동안의 판정은 기록하지 않는다.
+// 5초로 해 보니 음성이 끝나기 전에 측정이 시작됐다.
+export const PREPARE_SECONDS = 8;
 
 export const ACCURACY_POSES = [
   { reason: REASON.FOCUSED, instruction: '화면을 보면서 평소처럼 앉아 있으세요.' },
   { reason: REASON.LOOKING_DOWN, instruction: '책상 위 책이나 노트를 내려다보세요.' },
   { reason: REASON.HEAD_TURNED, instruction: '고개를 옆으로 크게 돌리세요.' },
   { reason: REASON.LOOKING_UP, instruction: '고개를 들어 천장 쪽을 보세요.' },
-  { reason: REASON.EYES_CLOSED, instruction: '눈을 감으세요. 끝나면 소리가 납니다.' },
-  { reason: REASON.ABSENT, instruction: '자리에서 일어나 카메라 밖으로 나가세요. 끝나면 소리가 납니다.' },
+  { reason: REASON.EYES_CLOSED, instruction: '삐 소리가 나면 눈을 감고, 다시 삐 소리가 날 때까지 감고 있으세요.' },
+  { reason: REASON.ABSENT, instruction: '자리에서 일어나 카메라 밖으로 나가세요. 다시 삐 소리가 나면 돌아오세요.' },
 ];
 
 export const ACCURACY_CONDITIONS = ['밝은 방', '어두운 방', '안경 착용'];

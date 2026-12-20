@@ -25,6 +25,15 @@ const loadRows = () => {
   }
 };
 
+// 1차 측정에서 화면을 보느라 자세를 못 지킨 일이 있었다. 안내를 소리로 들려줘서 화면을 안 봐도 되게 한다.
+const speak = (text) => {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new window.SpeechSynthesisUtterance(text);
+  utterance.lang = 'ko-KR';
+  window.speechSynthesis.speak(utterance);
+};
+
 const percent = (value) => (value === null ? '-' : `${Math.round(value * 1000) / 10}%`);
 
 const AccuracyCheck = () => {
@@ -75,6 +84,7 @@ const AccuracyCheck = () => {
     return () => {
       isCancelledRef.current = true;
       trackerRef.current?.stop();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       streamRef.current?.getTracks().forEach((track) => track.stop());
       audioRef.current?.close().catch(() => {});
     };
@@ -123,8 +133,10 @@ const AccuracyCheck = () => {
 
     for (let i = 0; i < queue.length; i += 1) {
       setPoseIndex(i);
+      speak(`${i + 1}번째. ${queue[i].instruction}`);
       await waitPrepare();
       if (isCancelledRef.current) return;
+      playAlertTone(audioRef.current);
       const ticks = await measurePose();
       if (isCancelledRef.current) return;
       playAlertTone(audioRef.current);
@@ -136,6 +148,7 @@ const AccuracyCheck = () => {
         })),
       ]);
     }
+    speak('측정이 끝났습니다.');
     setStatus('ready');
   };
 
@@ -185,6 +198,10 @@ const AccuracyCheck = () => {
                 <p className="accuracy__lead">
                   자세 6개를 30초씩 차례로 취하면, 측정 화면과 같은 판정 코드가 5초마다 내린 답을 기록합니다.
                   영상은 저장하지 않고, 결과는 이 브라우저에만 남습니다.
+                </p>
+                <p className="accuracy__lead">
+                  소리를 켜 주세요. 자세는 음성으로 안내하고, 삐 소리부터 다음 삐 소리까지 30초를 잽니다.
+                  그동안 화면을 보거나 다른 일을 하면 그 자세가 아니라 화면 보는 얼굴이 기록됩니다.
                 </p>
                 <label className="accuracy__label" htmlFor="accuracy-person">사람 (이름 대신 A, B처럼)</label>
                 <input
