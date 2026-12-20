@@ -9,6 +9,8 @@ import {
   computeFocusBreakdown,
   aggregateSession,
   computeRollingFocus,
+  createFocusTracker,
+  readTickMetrics,
   ROLLING_WINDOW_MS,
   REASON,
 } from './focusTracker';
@@ -411,5 +413,47 @@ describe('loadFaceLandmarker', () => {
     expect(mockForVisionTasks).toHaveBeenLastCalledWith(
       expect.stringContaining(`tasks-vision@${MEDIAPIPE_VERSION}/wasm`)
     );
+  });
+});
+
+describe('readTickMetrics', () => {
+  test('얼굴이 없으면 각도는 비우고 얼굴 없음으로 남긴다', () => {
+    expect(readTickMetrics({ faceLandmarks: [] })).toEqual({
+      hasFace: false, yaw: null, pitch: null, eyeBlink: null, eyeLookDown: null, eyeLookUp: null,
+    });
+  });
+
+  test('각도와 눈 값을 좌우 평균으로 읽는다', () => {
+    const metrics = readTickMetrics({
+      faceLandmarks: [[{ x: 0, y: 0, z: 0 }]],
+      facialTransformationMatrixes: [pitchMatrix(-Math.PI / 4)],
+      faceBlendshapes: blendshapes({
+        eyeBlinkLeft: 0.8, eyeBlinkRight: 0.6,
+        eyeLookDownLeft: 0.5, eyeLookDownRight: 0.3,
+        eyeLookUpLeft: 0.1, eyeLookUpRight: 0.1,
+      }),
+    });
+    expect(metrics).toEqual({ hasFace: true, yaw: 0, pitch: 45, eyeBlink: 0.7, eyeLookDown: 0.4, eyeLookUp: 0.1 });
+  });
+});
+
+describe('createFocusTracker metrics', () => {
+  const run = (options) => {
+    jest.useFakeTimers();
+    const onTick = jest.fn();
+    const faceLandmarker = { detectForVideo: () => ({ faceLandmarks: [] }) };
+    const tracker = createFocusTracker({ videoEl: {}, faceLandmarker, intervalMs: 1000, onTick, ...options });
+    jest.advanceTimersByTime(1000);
+    tracker.stop();
+    jest.useRealTimers();
+    return onTick.mock.calls[0][0];
+  };
+
+  test('기본으로는 저장되는 판정에 원래 값을 붙이지 않는다', () => {
+    expect(run({})).not.toHaveProperty('metrics');
+  });
+
+  test('withMetrics면 원래 값을 붙인다', () => {
+    expect(run({ withMetrics: true }).metrics.hasFace).toBe(false);
   });
 });

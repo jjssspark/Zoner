@@ -42,9 +42,9 @@ test('측정표에 붙일 수 있게 칸 순서대로 내보낸다', () => {
     [row(REASON.FOCUSED, REASON.FOCUSED), { ...row(REASON.FOCUSED, REASON.HEAD_TURNED), tick: 2 }],
     labels
   );
-  expect(csv.startsWith('﻿번호,사람,조건,실제 자세,앱 판정,맞음,메모\r\n')).toBe(true);
-  expect(csv).toContain('1,A,밝은 방,집중,집중,O,1번째 판정\r\n');
-  expect(csv).toContain('2,A,밝은 방,집중,고개 돌림,X,2번째 판정\r\n');
+  expect(csv.startsWith('\uFEFF번호,사람,조건,실제 자세,앱 판정,맞음,메모,얼굴,좌우 각도,위아래 각도,눈 감김 값,아래 시선 값,위 시선 값\r\n')).toBe(true);
+  expect(csv).toContain('1,A,밝은 방,집중,집중,O,1번째 판정,,,,,,\r\n');
+  expect(csv).toContain('2,A,밝은 방,집중,고개 돌림,X,2번째 판정,,,,,,\r\n');
 });
 
 test('이름 칸에 쉼표나 수식이 들어가도 칸이 밀리거나 실행되지 않는다', () => {
@@ -53,4 +53,10 @@ test('이름 칸에 쉼표나 수식이 들어가도 칸이 밀리거나 실행�
     {}
   );
   expect(csv).toContain(`1,"'=1+1, ""B""",`);
+});
+
+test('판정에 쓰인 원래 값을 뒤쪽 칸에 붙인다', () => {
+  const metrics = { hasFace: true, yaw: -3.2, pitch: 25.1, eyeBlink: 0.12, eyeLookDown: 0.05, eyeLookUp: 0.6 };
+  const csv = buildAccuracyCsv([{ ...row(REASON.LOOKING_UP, REASON.LOOKING_UP), metrics }], {});
+  expect(csv).toContain(",1번째 판정,O,-3.2,25.1,0.12,0.05,0.6\r\n");
 });

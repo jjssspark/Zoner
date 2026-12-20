@@ -40,6 +40,8 @@ const AccuracyCheck = () => {
   const [status, setStatus] = useState('loading');
   const [person, setPerson] = useState('A');
   const [condition, setCondition] = useState(ACCURACY_CONDITIONS[0]);
+  const [selectedReasons, setSelectedReasons] = useState(() => ACCURACY_POSES.map((pose) => pose.reason));
+  const [poseQueue, setPoseQueue] = useState(ACCURACY_POSES);
   const [poseIndex, setPoseIndex] = useState(0);
   const [countdown, setCountdown] = useState(0);
   const [tickCount, setTickCount] = useState(0);
@@ -94,17 +96,18 @@ const AccuracyCheck = () => {
   // 측정 화면과 같은 판정 코드(createFocusTracker)를 그대로 쓴다. 따로 만들면 다른 것을 재게 된다.
   const measurePose = () =>
     new Promise((resolve) => {
-      const reasons = [];
+      const ticks = [];
       setTickCount(0);
       trackerRef.current = createFocusTracker({
         videoEl: videoRef.current,
         faceLandmarker: landmarkerRef.current,
-        onTick: ({ reason }) => {
-          reasons.push(reason);
-          setTickCount(reasons.length);
-          if (reasons.length >= TICKS_PER_POSE) {
+        withMetrics: true,
+        onTick: ({ reason, metrics }) => {
+          ticks.push({ actual: reason, metrics });
+          setTickCount(ticks.length);
+          if (ticks.length >= TICKS_PER_POSE) {
             trackerRef.current.stop();
-            resolve(reasons);
+            resolve(ticks);
           }
         },
       });
@@ -114,19 +117,23 @@ const AccuracyCheck = () => {
     const name = person.trim() || 'A';
     // 소리는 사용자가 누른 뒤에만 낼 수 있다.
     audioRef.current = audioRef.current ?? new window.AudioContext();
+    const queue = ACCURACY_POSES.filter((item) => selectedReasons.includes(item.reason));
+    setPoseQueue(queue);
     setStatus('running');
 
-    for (let i = 0; i < ACCURACY_POSES.length; i += 1) {
+    for (let i = 0; i < queue.length; i += 1) {
       setPoseIndex(i);
       await waitPrepare();
       if (isCancelledRef.current) return;
-      const reasons = await measurePose();
+      const ticks = await measurePose();
       if (isCancelledRef.current) return;
       playAlertTone(audioRef.current);
-      const expected = ACCURACY_POSES[i].reason;
+      const expected = queue[i].reason;
       setRows((prev) => [
         ...prev,
-        ...reasons.map((actual, tick) => ({ person: name, condition, expected, actual, tick: tick + 1 })),
+        ...ticks.map(({ actual, metrics }, tick) => ({
+          person: name, condition, expected, actual, metrics, tick: tick + 1,
+        })),
       ]);
     }
     setStatus('ready');
@@ -143,8 +150,15 @@ const AccuracyCheck = () => {
 
   const handleClear = () => setRows([]);
 
+  const togglePose = (reason) =>
+    setSelectedReasons((prev) =>
+      prev.includes(reason) ? prev.filter((item) => item !== reason) : [...prev, reason]
+    );
+
   const summary = summarizeAccuracy(rows);
-  const pose = ACCURACY_POSES[poseIndex];
+  const pose = poseQueue[poseIndex];
+  // 자세 하나에 준비 5초 + 판정 30초
+  const totalSeconds = selectedReasons.length * (PREPARE_SECONDS + TICKS_PER_POSE * 5);
   const isRunning = status === 'running';
 
   return (
@@ -191,8 +205,26 @@ const AccuracyCheck = () => {
                     <option key={item}>{item}</option>
                   ))}
                 </select>
-                <button type="button" className="accuracy__start" onClick={handleStart}>
-                  측정 시작 (약 3분 30초)
+                <fieldset className="accuracy__poses">
+                  <legend className="accuracy__label">잴 자세</legend>
+                  {ACCURACY_POSES.map(({ reason }) => (
+                    <label key={reason} className="accuracy__pose">
+                      <input
+                        type="checkbox"
+                        checked={selectedReasons.includes(reason)}
+                        onChange={() => togglePose(reason)}
+                      />
+                      {REASON_LABELS[reason]}
+                    </label>
+                  ))}
+                </fieldset>
+                <button
+                  type="button"
+                  className="accuracy__start"
+                  onClick={handleStart}
+                  disabled={selectedReasons.length === 0}
+                >
+                  측정 시작 (약 {Math.floor(totalSeconds / 60)}분 {totalSeconds % 60}초)
                 </button>
               </>
             )}
@@ -200,7 +232,7 @@ const AccuracyCheck = () => {
             {isRunning && (
               <>
                 <p className="accuracy__step">
-                  {poseIndex + 1} / {ACCURACY_POSES.length} · {REASON_LABELS[pose.reason]}
+                  {poseIndex + 1} / {poseQueue.length} · {REASON_LABELS[pose.reason]}
                 </p>
                 <p className="accuracy__instruction">{pose.instruction}</p>
                 <p className="accuracy__progress">
